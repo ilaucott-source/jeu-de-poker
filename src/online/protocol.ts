@@ -2,6 +2,7 @@ import { createRng, fullDeck, shuffle, type Card } from '../engine/cards';
 import type { HandScript } from '../engine/analysis';
 import type { HandState } from '../engine/holdem';
 import type { CashGameOptions, Elimination } from '../game/useCashGame';
+import type { Ledger, MoneySettings } from './money';
 
 /**
  * Jeu entre amis : l'appareil de l'hôte distribue et fait jouer les bots.
@@ -54,6 +55,12 @@ export interface TableDoc {
   /** prochaine distribution automatique (ms), ou null */
   nextDealAt: number | null;
   paused: boolean;
+  /** argent réel (facultatif) et ce que chacun a payé */
+  money?: MoneySettings | null;
+  ledger?: Ledger;
+  /** add-on encore possible / demandés (à la main suivante) */
+  addOnOpen?: boolean;
+  addOnPending?: string[];
 }
 
 /** Membre : tables/{code}/members/{uid}, écrit par le joueur lui-même. */
@@ -71,6 +78,8 @@ export interface IntentDoc {
   action: import('../engine/holdem').PlayerAction | null;
   /** retour à la table après une absence */
   back?: number;
+  /** demande d'add-on */
+  addon?: number;
   ts: number;
 }
 

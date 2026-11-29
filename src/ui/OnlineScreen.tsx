@@ -10,11 +10,15 @@ import { useOnlineGame } from '../online/useOnlineGame';
 import { HERO_ID } from '../game/useCashGame';
 import { SyncPanel } from './SyncPanel';
 import { TableView } from './Table';
+import { CashPanel } from './CashPanel';
+import { euros, type MoneySettings } from '../online/money';
+import { TOURNEY_STACK } from '../game/tournament';
 import { TIMER_PRESETS } from '../game/timer';
 
 const STRUCTURE_FR = { NL: 'No Limit', PL: 'Pot Limit', FL: 'Limit' };
 const LAST_KEY = 'poker-online-last';
 const NAME_KEY = 'poker-pseudo';
+const MONEY_KEY = 'poker-money';
 
 const readLast = (): { code: string; host: boolean } | null => {
   try {
@@ -50,6 +54,22 @@ export function OnlineScreen({ opts, initialCode, onClose }: { opts: CashGameOpt
     }
   });
   const [signIn, setSignIn] = useState(false);
+  const [money, setMoneyRaw] = useState<MoneySettings | null>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(MONEY_KEY) ?? 'null');
+    } catch {
+      return null;
+    }
+  });
+  const setMoney = (m: MoneySettings | null) => {
+    setMoneyRaw(m);
+    try {
+      localStorage.setItem(MONEY_KEY, JSON.stringify(m));
+    } catch {
+      /* rien */
+    }
+  };
+  const [moneyOpen, setMoneyOpen] = useState(false);
   const [hosted, setHosted] = useState<TableDoc[]>([]);
   const last = readLast();
   useEffect(() => ensureSyncLoaded(), []);
@@ -85,7 +105,7 @@ export function OnlineScreen({ opts, initialCode, onClose }: { opts: CashGameOpt
   const create = () =>
     run(async () => {
       saveName();
-      const c = await createTable(opts, pseudo, newSession());
+      const c = await createTable(opts, pseudo, newSession(), money);
       writeLast({ code: c, host: true });
       setConn(await openAsHost(c));
     });
@@ -108,7 +128,7 @@ export function OnlineScreen({ opts, initialCode, onClose }: { opts: CashGameOpt
       setConn(await openAsGuest(c));
     });
 
-  if (conn) return <OnlineRoom conn={conn} onExit={() => setConn(null)} onClose={onClose} />;
+  if (conn) return <OnlineRoom conn={conn} onExit={() => setConn(null)} />;
 
   return (
     <div className="menu-screen">
@@ -148,6 +168,9 @@ export function OnlineScreen({ opts, initialCode, onClose }: { opts: CashGameOpt
                 <b>Créer une table</b>
                 <small>{optsSummary(opts)}</small>
                 <small className="muted">Les réglages sont ceux du menu. Les places libres sont prises par des bots.</small>
+                <button className="pill money-btn" onClick={() => setMoneyOpen(true)}>
+                  € {money ? `Argent réel : entrée ${euros(money.buyIn)}${money.addOn ? `, add-on ${euros(money.addOn.price)}` : ''}` : 'Jouer pour de l’argent réel (facultatif)'}
+                </button>
                 <button className="primary" disabled={busy} onClick={create}>Créer la table</button>
               </div>
             </div>
@@ -184,25 +207,30 @@ export function OnlineScreen({ opts, initialCode, onClose }: { opts: CashGameOpt
         {msg && <p className="sync-msg">{msg}</p>}
         <button className="progress-link" onClick={onClose}>‹ Retour au menu</button>
         {signIn && <SyncPanel onClose={() => setSignIn(false)} />}
+        {moneyOpen && <MoneyDialog value={money} opts={opts} onChange={setMoney} onClose={() => setMoneyOpen(false)} />}
       </div>
     </div>
   );
 }
 
-function OnlineRoom({ conn, onExit, onClose }: { conn: OnlineConn; onExit: () => void; onClose: () => void }) {
+function OnlineRoom({ conn, onExit }: { conn: OnlineConn; onExit: () => void }) {
   const game = useOnlineGame(conn);
   const { snap } = game;
-  const leave = () => {
-    if (conn.isHost) {
-      if (snap.status === 'playing' && !window.confirm('Quitter la table ? La partie se met en pause pour tes amis. Tu pourras la reprendre depuis « Jouer avec des amis ».')) return;
-      conn.close();
-    } else {
-      if (snap.status === 'playing' && snap.seated && !window.confirm('Quitter la table ? Un bot prendra ta place.')) return;
+  const [cashOpen, setCashOpen] = useState(false);
+  const [askLeave, setAskLeave] = useState(false);
+  const exit = () => {
+    if (!conn.isHost) {
       void leaveTable(conn.code);
       writeLast(null);
-      conn.close();
     }
+    conn.close();
     onExit();
+  };
+  const leave = () => {
+    if (snap.status !== 'playing') return exit();
+    if (conn.isHost) return setAskLeave(true);
+    if (snap.seated && !window.confirm('Quitter la table ? Un bot prendra ta place.')) return;
+    exit();
   };
   const online = useMemo(
     () => ({
@@ -218,6 +246,7 @@ function OnlineRoom({ conn, onExit, onClose }: { conn: OnlineConn; onExit: () =>
       error: snap.error,
       awayIds: snap.seats.filter((s) => s.away).map((s) => s.id),
       spectator: !snap.hand?.players.some((p) => p.id === HERO_ID),
+      onCash: snap.money ? () => setCashOpen(true) : undefined,
     }),
     [snap, conn],
   );
@@ -230,13 +259,40 @@ function OnlineRoom({ conn, onExit, onClose }: { conn: OnlineConn; onExit: () =>
     );
   if (snap.status === 'lobby' || (!snap.hand && snap.status !== 'over') || (!snap.seated && snap.opts.mode === 'tournament' && snap.status === 'playing'))
     return <Lobby conn={conn} onLeave={leave} />;
-  if (snap.status === 'over' && !snap.hand)
+  const over = snap.status === 'over';
+  if (over && snap.money) return <CashPanel snap={snap} final onAddOn={() => undefined} onClose={exit} />;
+  if (over && (!snap.hand || snap.opts.mode === 'cash'))
     return (
-      <Notice title="Partie terminée" onBack={onClose}>
-        Cette table est fermée.
+      <Notice title="Partie terminée" onBack={exit}>
+        {snap.isHost ? 'Tu as terminé la partie.' : `${snap.hostName || 'L’hôte'} a terminé la partie.`}
       </Notice>
     );
-  return <TableView options={snap.opts} game={game} online={online} onQuit={leave} onReplay={leave} />;
+  return (
+    <>
+      <TableView options={snap.opts} game={game} online={online} onQuit={leave} onReplay={leave} />
+      {cashOpen && <CashPanel snap={snap} onAddOn={() => conn.addOn()} onEnd={snap.isHost ? () => conn.endGame() : undefined} onClose={() => setCashOpen(false)} />}
+      {askLeave && (
+        <div className="end-overlay" role="dialog" aria-label="Quitter la table">
+          <div className="end-card">
+            <h2>Quitter la table ?</h2>
+            <p className="end-sub">C’est ton appareil qui distribue : sans toi, la partie s’arrête pour tes amis.</p>
+            <div className="end-actions">
+              <button className="primary" onClick={exit}>Mettre en pause · reprendre plus tard</button>
+              <button
+                onClick={() => {
+                  setAskLeave(false);
+                  if (window.confirm('Terminer la partie pour tout le monde ?')) conn.endGame();
+                }}
+              >
+                Terminer la partie pour tous
+              </button>
+              <button className="ghost" onClick={() => setAskLeave(false)}>Rester</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
 }
 
 function Notice({ title, children, onBack }: { title: string; children: React.ReactNode; onBack: () => void }) {
@@ -279,6 +335,12 @@ function Lobby({ conn, onLeave }: { conn: OnlineConn; onLeave: () => void }) {
           <span className="emblem" aria-hidden="true"><span>♣</span></span>
           <h1>Table {snap.code}</h1>
           <p className="sub">{snap.opts.variant ? optsSummary(snap.opts) : ''}</p>
+          {snap.money && (
+            <p className="sub money-sub">
+              Argent réel : entrée {euros(snap.money.buyIn)}
+              {snap.money.addOn ? ` · add-on ${euros(snap.money.addOn.price)} pour ${snap.money.addOn.chips} jetons` : ''}
+            </p>
+          )}
         </div>
         {blocked ? (
           <p className="note">Ce tournoi a déjà commencé : il n’est plus possible de s’y asseoir.</p>
@@ -320,3 +382,65 @@ function Lobby({ conn, onLeave }: { conn: OnlineConn; onLeave: () => void }) {
   );
 }
 
+
+/** Réglages de l'argent réel : entrée, add-on. */
+function MoneyDialog({ value, opts, onChange, onClose }: { value: MoneySettings | null; opts: CashGameOptions; onChange: (m: MoneySettings | null) => void; onClose: () => void }) {
+  const tourney = opts.mode === 'tournament';
+  const stack = tourney ? TOURNEY_STACK : opts.buyInBB * opts.bigBlind;
+  const [on, setOn] = useState(!!value);
+  const [buyIn, setBuyIn] = useState(String(value?.buyIn ?? 10));
+  const [addOn, setAddOn] = useState(!!value?.addOn);
+  const [price, setPrice] = useState(String(value?.addOn?.price ?? value?.buyIn ?? 10));
+  const [chips, setChips] = useState(String(value?.addOn?.chips ?? stack));
+  const [until, setUntil] = useState(String(value?.addOn?.untilLevel ?? 4));
+  const num = (x: string) => Math.max(0, Math.round(Number(x.replace(',', '.')) * 100) / 100 || 0);
+  const save = () => {
+    onChange(on && num(buyIn) > 0 ? { buyIn: num(buyIn), addOn: addOn && num(price) > 0 && num(chips) > 0 ? { price: num(price), chips: Math.round(num(chips)), untilLevel: Math.max(1, Math.round(num(until))) } : null } : null);
+    onClose();
+  };
+  return (
+    <div className="end-overlay" role="dialog" aria-label="Argent réel">
+      <div className="end-card money-card">
+        <h2>Argent réel</h2>
+        <p className="end-sub">Les jetons restent des jetons ; l’appli tient la caisse et calcule qui rembourse qui à la fin. Les bots ne paient et ne touchent rien.</p>
+        <label className="check-row">
+          <input type="checkbox" checked={on} onChange={(e) => setOn(e.target.checked)} /> Jouer pour de l’argent réel
+        </label>
+        {on && (
+          <div className="money-grid">
+            <label>
+              Entrée (€){!tourney && ' · chaque recave aussi'}
+              <input className="text-input" inputMode="decimal" value={buyIn} onChange={(e) => setBuyIn(e.target.value)} />
+            </label>
+            <small className="muted">Donne {stack} jetons.</small>
+            <label className="check-row">
+              <input type="checkbox" checked={addOn} onChange={(e) => setAddOn(e.target.checked)} /> Autoriser les add-ons
+            </label>
+            {addOn && (
+              <>
+                <label>
+                  Prix d’un add-on (€)
+                  <input className="text-input" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} />
+                </label>
+                <label>
+                  Jetons reçus
+                  <input className="text-input" inputMode="numeric" value={chips} onChange={(e) => setChips(e.target.value)} />
+                </label>
+                {tourney && (
+                  <label>
+                    Possible jusqu’à la fin du niveau
+                    <input className="text-input" inputMode="numeric" value={until} onChange={(e) => setUntil(e.target.value)} />
+                  </label>
+                )}
+              </>
+            )}
+          </div>
+        )}
+        <div className="end-actions">
+          <button className="primary" onClick={save}>Valider</button>
+          <button className="ghost" onClick={onClose}>Annuler</button>
+        </div>
+      </div>
+    </div>
+  );
+}

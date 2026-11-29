@@ -4,6 +4,7 @@ import type { CashGameOptions, Elimination } from '../game/useCashGame';
 import { HostCore, isBotSeat, remoteDeadline, type HostSave } from './hostCore';
 import { HOST_ID, localize, localizeElims, redact, rotateTo, seatIdFor, type MemberDoc, type OnlineSeat, type TableDoc, type TableStatus } from './protocol';
 import * as net from './net';
+import type { Ledger, MoneySettings } from './money';
 
 /** Ce que l'écran de jeu affiche, côté hôte comme côté ami. */
 export interface OnlineSnapshot {
@@ -32,6 +33,13 @@ export interface OnlineSnapshot {
   error: string | null;
   /** la partie tourne sur un autre appareil de l'hôte */
   takenOver: boolean;
+  money: MoneySettings | null;
+  ledger: Ledger;
+  addOnOpen: boolean;
+  /** ce joueur a demandé un add-on (ajouté à la main suivante) */
+  addOnPending: boolean;
+  /** compte de ce joueur */
+  myUid: string;
 }
 
 export interface OnlineConn {
@@ -45,6 +53,9 @@ export interface OnlineConn {
   deal(): void;
   setPaused(p: boolean): void;
   back(): void;
+  addOn(): void;
+  /** hôte : terminer la partie pour tout le monde */
+  endGame(): void;
   close(): void;
 }
 
@@ -146,7 +157,7 @@ export class HostRuntime extends Emitter implements OnlineConn {
     if (touched) this.update();
   }
 
-  private onIntent(uid: string, i: { hand: number; at: number; action: PlayerAction | null; back?: number }) {
+  private onIntent(uid: string, i: { hand: number; at: number; action: PlayerAction | null; back?: number; addon?: number }) {
     if (!this.core) return;
     const seat = this.core.seatOfUid(uid);
     if (!seat) return;
@@ -157,6 +168,12 @@ export class HostRuntime extends Emitter implements OnlineConn {
         this.core.setBack(uid);
         touched = true;
       }
+    }
+    const seen = (this.core.s.addOnSeen ??= {});
+    if (i.addon && i.addon > (seen[uid] ?? 0)) {
+      seen[uid] = i.addon;
+      this.core.requestAddOn(uid);
+      touched = true;
     }
     if (i.action && i.hand === this.core.s.handNo && this.core.apply(seat.id, i.action, i.at)) {
       if (!seat.leaving) seat.away = false;
@@ -169,7 +186,7 @@ export class HostRuntime extends Emitter implements OnlineConn {
   start() {
     if (this.core) return;
     const humans = this.table.seats.filter((s) => s.uid).map((s) => ({ uid: s.uid!, name: s.name }));
-    this.core = HostCore.create(this.table.opts, humans);
+    this.core = HostCore.create(this.table.opts, humans, Math.random, this.table.money ?? null);
     this.core.deal();
     this.update();
   }
@@ -192,6 +209,16 @@ export class HostRuntime extends Emitter implements OnlineConn {
   }
 
   back() {}
+
+  addOn() {
+    if (this.core?.requestAddOn(this.table.host)) this.update();
+  }
+
+  endGame() {
+    if (!this.core) return;
+    this.core.end();
+    this.update();
+  }
 
   /** Après chaque changement : publier, puis programmer la suite (bot, délai d'un ami, main suivante). */
   private update() {
@@ -274,7 +301,7 @@ export class HostRuntime extends Emitter implements OnlineConn {
     const core = this.core;
     if (!core) return;
     const h = core.s.hand;
-    const status: TableStatus = core.over && (!h || h.street === 'complete') ? 'over' : 'playing';
+    const status: TableStatus = core.s.ended || (core.over && (!h || h.street === 'complete')) ? 'over' : 'playing';
     this.publish({
       status,
       opts: core.opts,
@@ -282,6 +309,10 @@ export class HostRuntime extends Emitter implements OnlineConn {
       handNo: core.s.handNo,
       pub: h ? JSON.stringify(redact(h)) : null,
       eliminated: core.s.eliminated,
+      money: core.s.money ?? null,
+      ledger: core.s.ledger ?? {},
+      addOnOpen: core.addOnOpen(),
+      addOnPending: core.s.addOnRequests ?? [],
       nextDealAt: this.nextDealAt,
       paused: this.paused,
       alive: Date.now(),
@@ -317,7 +348,7 @@ export class HostRuntime extends Emitter implements OnlineConn {
     this.snap = {
       code: this.code,
       isHost: true,
-      status: core ? (core.over && (!h || h.street === 'complete') ? 'over' : 'playing') : 'lobby',
+      status: core ? (core.s.ended || (core.over && (!h || h.street === 'complete')) ? 'over' : 'playing') : 'lobby',
       opts: core?.opts ?? this.table.opts,
       seats: core ? core.s.seats : this.table.seats,
       lobby: this.table.seats.filter((s) => s.uid).map((s) => ({ uid: s.uid!, name: s.name })),
@@ -333,6 +364,11 @@ export class HostRuntime extends Emitter implements OnlineConn {
       record,
       error: this.error,
       takenOver: this.takenOver,
+      money: core?.s.money ?? this.table.money ?? null,
+      ledger: core?.s.ledger ?? {},
+      addOnOpen: !!core?.addOnOpen(),
+      addOnPending: !!core?.s.addOnRequests?.includes(this.table.host),
+      myUid: this.table.host,
     };
     return this.snap;
   }
@@ -442,6 +478,11 @@ export class GuestRuntime extends Emitter implements OnlineConn {
       record: rec && t && rec.hand === t.handNo ? { hand: rec.hand, script: JSON.parse(rec.script) as HandScript } : null,
       error: this.error,
       takenOver: false,
+      money: t?.money ?? null,
+      ledger: t?.ledger ?? {},
+      addOnOpen: !!t?.addOnOpen,
+      addOnPending: !!t?.addOnPending?.includes(this.uid),
+      myUid: this.uid,
     };
     return this.snap;
   }
@@ -460,10 +501,16 @@ export class GuestRuntime extends Emitter implements OnlineConn {
   }
 
   back() {
-    const t = this.table;
-    void net.sendIntent(this.code, { hand: t?.handNo ?? 0, at: -1, action: null, back: Date.now(), ts: Date.now() }).catch(() => undefined);
+    void net.sendIntent(this.code, { back: Date.now() }).catch(() => undefined);
   }
 
+  addOn() {
+    void net.sendIntent(this.code, { addon: Date.now() }).catch(() => {
+      this.error = 'Demande d’add-on non envoyée : vérifie ta connexion.';
+      this.changed();
+    });
+  }
+  endGame() {}
   start() {}
   deal() {}
   setPaused() {}

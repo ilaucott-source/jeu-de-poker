@@ -860,3 +860,37 @@ button.act.advice.on { border-color: var(--gold); }
   .online-banner { top: 30px; font-size: .7rem; padding: 4px 6px 4px 12px; }
   .online-banner button { padding: 3px 10px; font-size: .7rem; }
 }
+
+/* ===== Abandon d'une partie, argent réel entre amis ===== */
+.resume-card button.abandon { color: var(--muted); font-size: .8rem; padding: 6px 8px; text-decoration: underline; text-underline-offset: 3px; }
+.money-btn { align-self: flex-start; font-size: .78rem; }
+.money-sub { color: var(--gold-hi) !important; }
+.cash-btn { color: var(--gold-hi); border-color: var(--gold); }
+.check-row { display: flex; align-items: center; gap: 10px; font-size: .9rem; cursor: pointer; }
+.check-row input { width: 18px; height: 18px; accent-color: var(--gold); }
+.money-card, .cash-card { max-width: 560px; width: 100%; text-align: left; }
+.money-grid { display: grid; gap: 10px; margin: 6px 0 4px; }
+.money-grid label { display: flex; flex-direction: column; gap: 4px; font-size: .78rem; color: var(--gold); letter-spacing: .04em; }
+.cash-table { width: 100%; border-collapse: collapse; font-size: .88rem; margin: 6px 0 10px; }
+.cash-table th { text-align: left; font-weight: 600; font-size: .68rem; letter-spacing: .1em; text-transform: uppercase; color: var(--gold); padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.cash-table td { padding: 6px; border-bottom: 1px solid #ffffff10; }
+.cash-table td small { color: var(--muted); font-size: .7rem; }
+.cash-table tr.me td { color: var(--gold-hi); }
+.cash-table td.pos { color: var(--good); font-weight: 700; }
+.cash-table td.neg { color: var(--bad); font-weight: 700; }
+.transfers { font-size: .88rem; }
+.transfers b { color: var(--gold-hi); }
+.transfers ul { margin: 6px 0 10px; padding-left: 18px; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .money-card, .cash-card { padding: 10px 16px; }
+  .cash-card h2, .money-card h2 { font-size: 1.1rem; margin: 0; }
+  .cash-card .end-sub, .money-card .end-sub { font-size: .7rem; margin: 2px 0; }
+  .cash-table { font-size: .72rem; margin: 2px 0 4px; } .cash-table td { padding: 2px 6px; }
+  .transfers { font-size: .72rem; } .transfers ul { margin: 2px 0 4px; }
+  .money-grid { grid-template-columns: 1fr 1fr; gap: 4px 10px; }
+  .money-btn { font-size: .62rem; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .end-card.cash-card, .end-card.money-card { display: block; max-height: calc(100dvh - 16px); overflow-y: auto; }
+  .cash-card .end-actions, .money-card .end-actions { margin-top: 4px; }
+}
