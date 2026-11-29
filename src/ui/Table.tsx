@@ -44,6 +44,8 @@ export interface OnlineTableInfo {
   awayIds: string[];
   /** ce joueur attend une place (arrivé en cours de partie) */
   spectator: boolean;
+  /** table jouée pour de l'argent réel : ouvrir la caisse */
+  onCash?: () => void;
 }
 
 export function Table({ options, onQuit, onReplay, resume }: { options: CashGameOptions; onQuit: () => void; onReplay: () => void; resume?: SavedGame | null }) {
@@ -232,6 +234,7 @@ export function TableView({ options, onQuit, onReplay, game, online }: { options
           {timer.enabled && <span className="bank"> · Banque {Math.ceil(timer.bank)} s</span>}
         </span>
         {online && <span className="pill table-code" title="Code de la table">Table {online.code}</span>}
+        {online?.onCash && <button className="pill cash-btn" onClick={online.onCash}>€ Caisse</button>}
         <span className="top-right">
           <button className={`pill stats-btn ${showOdds ? 'on' : ''}`} onClick={toggleOdds} aria-pressed={showOdds}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 14V9h3v5zm4.5 0V5h3v9zM11 14V2h3v12z" fill="currentColor" /></svg>

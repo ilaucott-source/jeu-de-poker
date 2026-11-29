@@ -2,6 +2,7 @@ import { currentUid, ensureSyncLoaded, fb } from '../sync/cloud';
 import type { CashGameOptions } from '../game/useCashGame';
 import { HOST_ID, isCode, makeCode, type IntentDoc, type MemberDoc, type PrivateDoc, type TableDoc } from './protocol';
 import type { HostSave } from './hostCore';
+import type { MoneySettings } from './money';
 
 /** Accès Firestore pour les tables entre amis : tables/{code} et ses sous-collections. */
 
@@ -36,7 +37,7 @@ export function newSession() {
 }
 
 /** Crée une table : l'hôte y est seul, en attendant ses amis. */
-export async function createTable(opts: CashGameOptions, name: string, session: string): Promise<string> {
+export async function createTable(opts: CashGameOptions, name: string, session: string, money: MoneySettings | null = null): Promise<string> {
   ensureSyncLoaded();
   const uid = requireUid();
   return wrap(async () => {
@@ -63,6 +64,7 @@ export async function createTable(opts: CashGameOptions, name: string, session: 
         eliminated: [],
         nextDealAt: null,
         paused: false,
+        money,
       };
       await fs.setDoc(ref, clean(doc));
       await fs.setDoc(fs.doc(db, `${tablePath(code)}/members/${uid}`), clean({ name, ts: now } satisfies MemberDoc));
@@ -136,10 +138,11 @@ export async function watchPrivate(code: string, uid: string, cb: (p: PrivateDoc
   return fs.onSnapshot(fs.doc(db, `${tablePath(code)}/private/${uid}`), (s) => cb(s.exists() ? (s.data() as PrivateDoc) : null));
 }
 
-export async function sendIntent(code: string, i: IntentDoc) {
+export async function sendIntent(code: string, i: Partial<IntentDoc>) {
   const uid = requireUid();
   const { fs, db } = await fb();
-  await fs.setDoc(fs.doc(db, `${tablePath(code)}/intents/${uid}`), clean(i));
+  // fusion : une action ne doit pas effacer une demande d'add-on pas encore lue, et inversement
+  await fs.setDoc(fs.doc(db, `${tablePath(code)}/intents/${uid}`), clean(i), { merge: true });
 }
 
 export async function writeTable(code: string, patch: Partial<TableDoc>) {

@@ -218,6 +218,16 @@ export default function App() {
             >
               Reprendre
             </button>
+            <button
+              className="ghost abandon"
+              onClick={() => {
+                if (!window.confirm('Abandonner la partie en cours ? Elle sera effacée (les mains déjà jouées restent dans ta progression).')) return;
+                clearGame();
+                setSaved(null);
+              }}
+            >
+              Abandonner
+            </button>
           </div>
         )}
         <button

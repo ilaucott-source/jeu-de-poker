@@ -8,6 +8,7 @@ import { BLIND_LEVELS, levelFor, payouts, TOURNEY_STACK } from '../game/tourname
 import type { CashGameOptions, Elimination } from '../game/useCashGame';
 import { TIMER_PRESETS } from '../game/timer';
 import { HOST_ID, scriptFor, seatIdFor, type OnlineSeat } from './protocol';
+import type { Ledger, MoneySettings } from './money';
 
 /** Tout ce qu'il faut pour reprendre la partie sur l'appareil de l'hôte. */
 export interface HostSave {
@@ -21,6 +22,15 @@ export interface HostSave {
   eliminated: Elimination[];
   /** joueurs arrivés en cours de partie (cash game), placés à la main suivante */
   waiting: { uid: string; name: string }[];
+  /** argent réel (facultatif) */
+  money?: MoneySettings | null;
+  ledger?: Ledger;
+  /** add-ons demandés, ajoutés à la main suivante */
+  addOnRequests?: string[];
+  /** dernière demande d'add-on traitée pour chaque ami (évite de compter deux fois) */
+  addOnSeen?: Record<string, number>;
+  /** l'hôte a mis fin à la partie */
+  ended?: boolean;
 }
 
 export const isBotSeat = (s: { kind: string }) => s.kind === 'bot';
@@ -52,7 +62,7 @@ export class HostCore {
   }
 
   /** Nouvelle table : les humains (l'hôte d'abord), les places vides prises par des bots, placés au hasard. */
-  static create(opts: CashGameOptions, humans: { uid: string; name: string }[], rng: () => number = Math.random): HostCore {
+  static create(opts: CashGameOptions, humans: { uid: string; name: string }[], rng: () => number = Math.random, money: MoneySettings | null = null): HostCore {
     const total = Math.max(2, opts.bots + 1, humans.length);
     const stack = opts.mode === 'tournament' ? TOURNEY_STACK : opts.buyInBB * opts.bigBlind;
     const seats: OnlineSeat[] = humans.map((h, i) => ({ id: i === 0 ? HOST_ID : seatIdFor(h.uid), name: h.name, kind: i === 0 ? 'host' : 'human', uid: h.uid, stack }));
@@ -62,7 +72,9 @@ export class HostCore {
       const j = Math.floor(rng() * (i + 1));
       [seats[i], seats[j]] = [seats[j], seats[i]];
     }
-    return new HostCore({ v: 1, opts: { ...opts, bots: total - 1 }, seats, button: Math.floor(rng() * total), handNo: 0, hand: null, script: null, eliminated: [], waiting: [] });
+    const ledger: Ledger = {};
+    if (money) for (const h of humans) ledger[h.uid] = { name: h.name, buyIns: 1, addOns: 0 };
+    return new HostCore({ v: 1, opts: { ...opts, bots: total - 1 }, seats, button: Math.floor(rng() * total), handNo: 0, hand: null, script: null, eliminated: [], waiting: [], money, ledger, addOnRequests: [] });
   }
 
   get total() {
@@ -72,6 +84,7 @@ export class HostCore {
     return this.total - this.s.eliminated.length;
   }
   get over() {
+    if (this.s.ended) return true;
     return this.tourney && (this.alive <= 1 || !this.s.seats.some((x) => !isBotSeat(x) && !this.s.eliminated.some((e) => e.id === x.id)));
   }
 
@@ -98,6 +111,7 @@ export class HostCore {
     this.s.waiting = this.s.waiting.filter((w) => w.uid !== uid);
     const seat = this.seatOfUid(uid);
     if (!seat || seat.kind === 'host') return;
+    this.s.addOnRequests = (this.s.addOnRequests ?? []).filter((u) => u !== uid);
     const used = new Set(this.s.seats.map((x) => x.style ?? x.name));
     const style = BOT_STYLES.find((b) => !used.has(b.name)) ?? BOT_STYLES[0];
     const inHand = this.s.hand && this.s.hand.street !== 'complete' && this.s.hand.players.some((p) => p.id === seat.id && !p.out && !p.folded);
@@ -112,6 +126,9 @@ export class HostCore {
 
   private toBot(seat: OnlineSeat, style: BotStyle) {
     const oldId = seat.id;
+    // l'ami part avec ses jetons : ils comptent pour lui dans la caisse
+    const entry = seat.uid ? this.s.ledger?.[seat.uid] : undefined;
+    if (entry && !this.tourney) entry.leftWith = (entry.leftWith ?? 0) + seat.stack;
     let k = 0;
     while (this.s.seats.some((x) => x.id === `bot${k}`) || this.s.eliminated.some((e) => e.id === `bot${k}`)) k++;
     const id = `bot${k}`;
@@ -125,8 +142,52 @@ export class HostCore {
       const bot = this.s.seats.find((x) => isBotSeat(x) && !this.s.eliminated.some((e) => e.id === x.id));
       if (!bot) break;
       const w = this.s.waiting.shift()!;
+      if (this.s.money && this.s.ledger) {
+        const e = (this.s.ledger[w.uid] ??= { name: w.name, buyIns: 0, addOns: 0 });
+        e.buyIns++;
+        e.name = w.name;
+      }
       Object.assign(bot, { id: seatIdFor(w.uid), name: w.name, kind: 'human', uid: w.uid, style: undefined, stack: this.startStack });
     }
+  }
+
+  /** L'add-on est-il encore possible pour la main à venir ? */
+  addOnOpen(nextHand = this.s.handNo + 1): boolean {
+    const a = this.s.money?.addOn;
+    if (!a || this.over) return false;
+    return !this.tourney || levelFor(nextHand, this.opts.speed) + 1 <= a.untilLevel;
+  }
+
+  /** Un ami demande un add-on : ses jetons sont ajoutés avant la main suivante. */
+  requestAddOn(uid: string): boolean {
+    const seat = this.seatOfUid(uid);
+    if (!seat || !this.addOnOpen() || this.s.eliminated.some((e) => e.id === seat.id)) return false;
+    this.s.addOnRequests ??= [];
+    if (!this.s.addOnRequests.includes(uid)) this.s.addOnRequests.push(uid);
+    if (!this.s.hand || this.s.hand.street === 'complete') {
+      // entre deux mains : tout de suite
+      this.applyAddOns(this.s.handNo + 1);
+    }
+    return true;
+  }
+
+  private applyAddOns(nextHand: number) {
+    const a = this.s.money?.addOn;
+    const reqs = this.s.addOnRequests ?? [];
+    this.s.addOnRequests = [];
+    if (!a || !this.addOnOpen(nextHand)) return;
+    for (const uid of reqs) {
+      const seat = this.seatOfUid(uid);
+      const e = this.s.ledger?.[uid];
+      if (!seat || !e || this.s.eliminated.some((x) => x.id === seat.id)) continue;
+      seat.stack += a.chips;
+      e.addOns++;
+    }
+  }
+
+  /** L'hôte arrête la partie (pour tout le monde). */
+  end() {
+    this.s.ended = true;
   }
 
   setBack(uid: string) {
@@ -148,9 +209,15 @@ export class HostCore {
       this.seatWaiting();
       // en cash game, chacun se recave automatiquement : les bots sous 10 BB, les amis à 0
       for (const seat of this.s.seats) {
-        if (isBotSeat(seat) ? seat.stack < opts.bigBlind * 10 : seat.stack <= 0) seat.stack = this.startStack;
+        if (isBotSeat(seat) ? seat.stack < opts.bigBlind * 10 : seat.stack <= 0) {
+          seat.stack = this.startStack;
+          // recave d'un ami : une entrée de plus à payer
+          const e = seat.uid && this.s.money ? this.s.ledger?.[seat.uid] : undefined;
+          if (e) e.buyIns++;
+        }
       }
     }
+    this.applyAddOns(this.s.handNo + 1);
     const n = this.s.seats.length;
     let b = this.s.button;
     for (let k = 0; k < n; k++) {
@@ -181,6 +248,7 @@ export class HostCore {
   /** Joueur dont c'est le tour, ou null. */
   current(): OnlineSeat | null {
     const h = this.s.hand;
+    if (this.s.ended) return null;
     if (!h || h.toAct === null) return null;
     const id = h.players[h.toAct].id;
     return this.s.seats.find((x) => x.id === id) ?? null;
@@ -189,7 +257,7 @@ export class HostCore {
   /** Applique l'action d'un joueur si c'est bien son tour (et au bon moment). Renvoie true si elle a été jouée. */
   apply(seatId: string, action: PlayerAction, at?: number): boolean {
     const h = this.s.hand;
-    if (!h || h.toAct === null || h.players[h.toAct].id !== seatId) return false;
+    if (this.s.ended || !h || h.toAct === null || h.players[h.toAct].id !== seatId) return false;
     if (at !== undefined && at !== h.log.length) return false;
     try {
       this.s.hand = applyAction(h, action);
