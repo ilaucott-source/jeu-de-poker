@@ -894,3 +894,106 @@ button.act.advice.on { border-color: var(--gold); }
   .end-card.cash-card, .end-card.money-card { display: block; max-height: calc(100dvh - 16px); overflow-y: auto; }
   .cash-card .end-actions, .money-card .end-actions { margin-top: 4px; }
 }
+
+/* ================= Équité main / ranges (façon PokerStove) ================= */
+.calc-tabs { max-width: 340px; }
+.eqc { --gw: min(calc(100vh - 190px), 46vw, 560px); --gw: min(calc(100dvh - 190px), 46vw, 560px);
+  flex: 1; min-height: 0; display: grid; grid-template-columns: var(--gw) minmax(0, 1fr); gap: 16px;
+  padding: 8px 20px calc(10px + env(safe-area-inset-bottom)); max-width: 1200px; width: 100%; margin: 0 auto; }
+.eq-editor { display: flex; flex-direction: column; gap: 6px; min-height: 0; min-width: 0; }
+.eq-ed-head { display: flex; align-items: center; gap: 8px; min-height: 30px; }
+.eq-ed-head > b { font-family: var(--display); font-weight: 400; font-size: 1.1rem; color: var(--gold-hi); }
+.eq-ed-head .muted { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eq-ed-head .pill { margin-left: auto; }
+.eq-mode { margin: 0; flex: none; }
+.eq-mode button { padding: 4px 10px; }
+.eq-top { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; font-size: .78rem; color: var(--gold-hi); font-variant-numeric: tabular-nums; }
+.eq-top input { flex: 1; min-width: 40px; accent-color: var(--gold); }
+.eq-top span { width: 3.6em; text-align: right; }
+.eq-grid { margin: 0; gap: 2px; background: #000; padding: 2px; border-radius: 8px; touch-action: none; user-select: none; -webkit-user-select: none; width: var(--gw); }
+.eq-grid button { aspect-ratio: 1; padding: 0; border: none; border-radius: 3px; min-width: 0; background: #17201c; color: #ffffff70;
+  font-size: clamp(.46rem, calc(var(--gw) / 28), .9rem); font-weight: 700; line-height: 1; letter-spacing: -.02em; cursor: pointer; }
+.eq-grid button.pair { background: #1d2924; }
+.eq-grid button.on { background: var(--pc); color: #10140f; }
+.eq-grid button.part { background: linear-gradient(0deg, var(--pc) var(--f), #17201c var(--f)); color: #fff; }
+.eq-text { display: flex; gap: 6px; align-items: center; }
+.eq-text input { flex: 1; min-width: 0; font-size: 16px; padding: 5px 10px; border-radius: 10px; border: 1px solid var(--line); background: #050a08; color: var(--ink); font-family: var(--ui); }
+.eq-text .pill { padding: 5px 10px; }
+.eq-err { margin: 0; color: var(--bad); font-size: .75rem; }
+.eq-hint { margin: 0; }
+.card-picker { display: flex; flex-direction: column; gap: 3px; width: var(--gw); }
+.cp-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.cp { height: calc(var(--gw) / 9.5); min-height: 26px; padding: 0; border-radius: 6px; border: 1px solid #ffffff1a; background: #f4efe3; color: #15161a;
+  font-family: var(--card-font); font-weight: 700; font-size: clamp(.8rem, calc(var(--gw) / 24), 1.2rem); display: flex; align-items: center; justify-content: center; gap: 2px; }
+.cp i { font-style: normal; }
+.cp.red { color: #c8303a; }
+.cp.on { background: linear-gradient(180deg, var(--gold-hi), var(--gold)); outline: 3px solid var(--gold-hi); outline-offset: 1px; box-shadow: 0 0 12px var(--gold); }
+.cp[data-off] { opacity: .3; }
+.cp:disabled { opacity: .12; }
+.eq-side { display: flex; flex-direction: column; gap: 8px; min-height: 0; min-width: 0; }
+.eq-players { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; min-height: 0; }
+.eq-row { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 34px 10px 10px;
+  border-radius: 12px; background: var(--glass); border: 1px solid #ffffff12; cursor: pointer; overflow: hidden; flex: none; }
+.eq-row.focus { border-color: var(--pc); box-shadow: 0 0 0 1px var(--pc), 0 0 14px color-mix(in srgb, var(--pc) 40%, transparent); }
+.eq-tag { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--pc); color: #10140f; font-weight: 800; font-size: .8rem; }
+.eq-what { display: flex; flex-direction: column; min-width: 0; }
+.eq-range { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .88rem; }
+.eq-what small, .eq-res small { font-size: .7rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.eq-res { text-align: right; display: flex; flex-direction: column; transition: opacity .2s; }
+.eq-res b { font-family: var(--display); font-weight: 400; font-size: 1.45rem; color: var(--gold-hi); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.eq-res.stale { opacity: .45; }
+.eq-bar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--pc); transition: width .3s ease; }
+.eq-x { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); width: 24px; height: 24px; border-radius: 50%; border: none; background: #ffffff10; color: var(--muted); font-size: 1rem; line-height: 1; padding: 0; }
+.eq-cards { display: flex; gap: 4px; }
+.mc { display: inline-flex; align-items: center; justify-content: center; gap: 1px; min-width: 30px; height: 36px; padding: 0 3px; border-radius: 5px; background: #f4efe3; color: #15161a;
+  font-family: var(--card-font); font-weight: 700; font-size: .95rem; }
+.mc i { font-style: normal; }
+.mc.red { color: #c8303a; }
+.mc.empty { background: transparent; border: 1px dashed #ffffff30; }
+.eq-boardline { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
+.eq-slot { display: flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 12px; background: var(--glass); border: 1px solid #ffffff12; color: var(--muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; }
+.eq-slot > span { margin-right: 4px; }
+.eq-slot em { font-style: normal; text-transform: none; letter-spacing: 0; }
+.eq-slot.focus { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); color: var(--gold-hi); }
+.eq-slot .mc { min-width: 26px; height: 32px; font-size: .85rem; }
+.eq-boardline .pill { margin-left: auto; align-self: center; }
+.eq-status { display: flex; align-items: center; gap: 10px; font-size: .75rem; color: var(--muted); min-height: 18px; }
+.eq-status .bad { color: var(--bad); }
+.eq-prog { width: 70px; height: 4px; border-radius: 2px; background: #ffffff14; overflow: hidden; flex: none; }
+.eq-prog i { display: block; height: 100%; background: var(--gold); transition: width .2s; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .eqc { --gw: min(calc(100vh - 112px), 44vw); --gw: min(calc(100dvh - 112px), 44vw); padding: 2px 10px 4px; gap: 10px; }
+  .eq-editor { gap: 3px; }
+  .eq-ed-head { min-height: 24px; gap: 5px; }
+  .eq-ed-head > b { font-size: .9rem; }
+  .eq-mode button { padding: 3px 6px; font-size: .64rem; }
+  .eq-top { font-size: .66rem; }
+  .eq-top span { width: 3.2em; }
+  .eq-text input { padding: 2px 8px; height: 24px; }
+  .eq-text .pill { padding: 3px 7px; font-size: .66rem; }
+  .eq-side { gap: 4px; }
+  .eq-players { gap: 3px; }
+  .eq-row { padding: 2px 28px 4px 6px; gap: 7px; border-radius: 9px; line-height: 1.15; }
+  .eq-tag { width: 22px; height: 22px; font-size: .62rem; }
+  .eq-range { font-size: .72rem; }
+  .eq-what small, .eq-res small { font-size: .58rem; }
+  .eq-res b { font-size: .98rem; line-height: 1.1; }
+  .eq-x { width: 20px; height: 20px; right: 4px; font-size: .85rem; }
+  .mc { min-width: 22px; height: 26px; font-size: .74rem; border-radius: 4px; }
+  .eq-slot { padding: 3px 6px; font-size: .58rem; border-radius: 9px; }
+  .eq-slot .mc { min-width: 20px; height: 24px; font-size: .7rem; }
+  .eq-boardline { gap: 4px; flex-wrap: nowrap; }
+  .eq-boardline .pill { padding: 3px 8px; font-size: .66rem; }
+  .eq-status { font-size: .62rem; min-height: 14px; }
+  .cp { min-height: 0; border-radius: 4px; }
+}
+@media (orientation: portrait) and (max-width: 700px) {
+  .eqc { --gw: calc(100vw - 20px); grid-template-columns: 1fr; overflow-y: auto; padding: 6px 10px; }
+}
+@media (orientation: landscape) and (max-height: 330px) {
+  .eq-players { gap: 2px; }
+  .eq-row { padding-top: 1px; padding-bottom: 3px; }
+  .mc { height: 23px; }
+}
+.eq-help { margin: auto 0 0; flex: 0 1000 auto; min-height: 0; overflow: hidden; line-height: 1.45; }
+@media (orientation: landscape) and (max-height: 520px) { .eq-help { font-size: .62rem; } }
