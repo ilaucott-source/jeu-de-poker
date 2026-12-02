@@ -194,24 +194,58 @@ export function callPrice(h: HandState, heroIdx: number, villainIdx: number): Ca
  */
 const PUSH_BASE: Record<string, number> = { SB: 0.57, BTN: 0.36, CO: 0.27, HJ: 0.21, MP: 0.17, 'UTG+1': 0.13, UTG: 0.14, 'UTG*': 0.11, BB: 0.57 };
 
-/** Effet du tapis : la range s'élargit doucement sous 10 BB, se resserre plus vite au-dessus. */
-const stackFactor = (effBB: number, below: number, above: number) => {
-  const s = Math.max(1.5, effBB);
-  return Math.pow(10 / s, s < 10 ? below : above);
-};
+/**
+ * Tables de Nash en tête-à-tête sans ante (part des 1 326 combinaisons), de 2 à 20 BB :
+ * petite blind qui pousse, grosse blind qui paie. Sources : JarvisPoker (2-15 BB), PokerLevelUp (20 BB).
+ * À 2 BB, même la petite blind se couche avec les pires mains (32o, 72o…) : payer est gratuit ou presque
+ * pour la grosse blind, qui paie tout, et ces mains n'ont pas assez d'équité (il faut 0,5 − 0,25 / tapis).
+ */
+const NASH_HU: [number, number, number][] = [
+  [2, 0.903, 1],
+  [3, 0.786, 0.928],
+  [4, 0.744, 0.747],
+  [5, 0.72, 0.635],
+  [6, 0.683, 0.549],
+  [7, 0.669, 0.49],
+  [8, 0.623, 0.455],
+  [9, 0.611, 0.415],
+  [10, 0.589, 0.383],
+  [12, 0.538, 0.334],
+  [15, 0.463, 0.288],
+  [20, 0.4, 0.22],
+  [30, 0.3, 0.15],
+];
+
+/** Interpolation dans la table de Nash : [pousser, payer] en tête-à-tête. */
+function nashHU(effBB: number): [number, number] {
+  const s = Math.max(2, effBB);
+  if (s >= 30) return [0.3 * Math.pow(30 / s, 0.6), 0.15 * Math.pow(30 / s, 0.6)];
+  for (let i = 1; i < NASH_HU.length; i++) {
+    const [b0, p0, c0] = NASH_HU[i - 1];
+    const [b1, p1, c1] = NASH_HU[i];
+    if (s <= b1) {
+      const t = (s - b0) / (b1 - b0);
+      return [p0 + (p1 - p0) * t, c0 + (c1 - c0) * t];
+    }
+  }
+  return [0.3, 0.15];
+}
 
 /** Effet des antes : `potBB` = blinds + antes au milieu avant toute action, en BB (1,5 sans ante). */
 const anteFactor = (potBB: number, k: number) => Math.pow(Math.max(1.5, potBB) / 1.5, k);
 
 export function pushRange(pos: string, effBB: number, headsUp: boolean, potBB = 1.5): number {
-  const base = headsUp ? 0.585 : PUSH_BASE[pos] ?? 0.2;
-  return Math.min(1, base * stackFactor(effBB, 0.35, 0.55) * anteFactor(potBB, 0.4));
+  // plus il reste de joueurs derrière, plus c'est serré : même courbe, base plus basse
+  const base = headsUp ? 1 : (PUSH_BASE[pos] ?? 0.2) / 0.589;
+  return Math.min(0.95, nashHU(effBB)[0] * base * anteFactor(potBB, 0.4));
 }
 
-/** Part des mains avec lesquelles payer un tapis adverse (approximation des tables de Nash : 38 % contre 58 % à 10 BB). */
+/** Part des mains avec lesquelles payer un tapis adverse (Nash : 38 % contre 59 % à 10 BB, tout à 2 BB). */
 export function callShoveRange(shoverRange: number, effBB: number, potBB = 1.5): number {
-  // contre un pousseur très large, on paie plus large ; plus le tapis est court, plus la cote est bonne
-  return Math.min(1, Math.max(0.03, shoverRange * 0.64 * stackFactor(effBB, 0.5, 0.35) * anteFactor(potBB, 0.25)));
+  // contre un pousseur plus serré que Nash, on paie plus serré (et inversement)
+  const [push, call] = nashHU(effBB);
+  const adj = Math.pow(shoverRange / push, 0.6);
+  return Math.min(1, Math.max(0.03, call * adj * anteFactor(potBB, 0.25)));
 }
 
 /** Blinds et antes au milieu au début de la main, en grosses blinds. */
