@@ -6,7 +6,7 @@ import { madeHandFr, outsFor, variantOf } from '../engine/variant';
 import { legalActions, potTotal, type HandState } from '../engine/holdem';
 import { hitChances, potOddsNeeded, startingHandName } from '../engine/odds';
 import {
-  ADVICE_FR,
+  adviceFr,
   estimateRanges,
   foldEquityNeeded,
   GRID_LABELS,
@@ -142,7 +142,7 @@ function HoldemOddsPanel({ hand, heroId, raiseTo, onClose }: Props) {
                   GRID_LABELS.map((__, c) => {
                     const n = gridName(r, c);
                     return (
-                      <i key={n} className={`a-${chart.advise(n)} ${n === name ? 'me' : ''}`} title={`${n} · ${ADVICE_FR[chart.advise(n)]}`}>
+                      <i key={n} className={`a-${chart.advise(n)} ${n === name ? 'me' : ''}`} title={`${n} · ${adviceFr(chart, chart.advise(n))}`}>
                         {r === c ? GRID_LABELS[r] : ''}
                       </i>
                     );
@@ -158,7 +158,7 @@ function HoldemOddsPanel({ hand, heroId, raiseTo, onClose }: Props) {
               </div>
               {heroAdvice && (
                 <p className={`verdict a-${heroAdvice}`}>
-                  Avec {name} : <b>{ADVICE_FR[heroAdvice]}</b>
+                  Avec {name} : <b>{adviceFr(chart ?? oChart, heroAdvice)}</b>
                 </p>
               )}
             </section>
@@ -178,7 +178,7 @@ function HoldemOddsPanel({ hand, heroId, raiseTo, onClose }: Props) {
               </div>
               {heroAdvice && (
                 <p className={`verdict a-${heroAdvice}`}>
-                  Avec {name} : <b>{ADVICE_FR[heroAdvice]}</b>
+                  Avec {name} : <b>{adviceFr(chart ?? oChart, heroAdvice)}</b>
                 </p>
               )}
             </section>

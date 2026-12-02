@@ -1,7 +1,7 @@
 import type { Card } from './cards';
 import { applyAction, legalActions, potTotal, startHand, type HandConfig, type HandState, type PlayerAction, type SeatInput, type Street } from './holdem';
 import { startingHandName } from './odds';
-import { ADVICE_FR, estimateRanges, positionOf, POSITION_FR, preflopChart, type Advice } from './ranges';
+import { adviceFr, estimateRanges, topPercent, positionOf, POSITION_FR, preflopChart, type Advice } from './ranges';
 import { callPrice, stageOf, stageTag } from './tourney';
 import { betEV, impliedOdds, passiveEV, type BetEV } from './foldEquity';
 import { omahaLabel, omahaTop } from './omaha';
@@ -26,7 +26,7 @@ export interface HandScript {
 }
 
 /** À augmenter quand l'analyse change : les anciennes mains sont réanalysées à l'ouverture. */
-export const ANALYSIS_VERSION = 4;
+export const ANALYSIS_VERSION = 5;
 
 export type Grade = 'good' | 'ok' | 'mistake';
 
@@ -142,9 +142,13 @@ export function analyzeHand(script: HandScript, heroId: string, iterations = 500
       const pos = POSITION_FR[positionOf(st, st.toAct)];
       const info = stageOf(st);
       const stage = info ? stageTag(info, st, st.toAct) : undefined;
+      const fr = (x: Advice) => adviceFr(chart, x).toLowerCase();
+      // main tout près du seuil de la range : décision limite, pas une vraie erreur
+      const edge = 'edge' in chart && typeof chart.edge === 'number' && !omaha && !draw27 ? chart.edge : null;
+      const borderline = edge !== null && Math.abs(topPercent(name) - edge) <= 0.05;
       const good = adv === kind || (adv === 'bluff' && (kind === 'raise' || kind === 'fold')) || (adv === 'call' && kind === 'check') || (adv === 'fold' && kind === 'check');
       if (good) {
-        out.push({ street: 'preflop', played, grade: 'good', title: `${name} en ${pos} : ${ADVICE_FR[adv].toLowerCase()}, bien joué.`, detail: chart.title, stage });
+        out.push({ street: 'preflop', played, grade: 'good', title: `${name} en ${pos} : ${fr(adv)}, bien joué.`, detail: chart.title, stage });
       } else if ((adv === 'raise' && kind === 'call') || (adv === 'call' && kind === 'raise')) {
         out.push({
           street: 'preflop',
@@ -152,13 +156,13 @@ export function analyzeHand(script: HandScript, heroId: string, iterations = 500
           grade: 'ok',
           tag: adv === 'raise' ? 'pre-passive' : 'pre-ambitious',
           title: adv === 'raise' ? `${name} mérite une relance plutôt qu'un simple call.` : `Relancer avec ${name} est un peu ambitieux ici.`,
-          detail: `${chart.title} Conseil : ${ADVICE_FR[adv].toLowerCase()}.`,
+          detail: `${chart.title} Conseil : ${fr(adv)}.`,
           stage,
         });
       } else if (kind === 'fold') {
-        out.push({ street: 'preflop', played, grade: 'mistake', tag: 'pre-tight', title: `Trop serré : ${name} se joue ici (${ADVICE_FR[adv].toLowerCase()}).`, detail: chart.detail, stage });
+        out.push({ street: 'preflop', played, grade: borderline ? 'ok' : 'mistake', tag: 'pre-tight', title: borderline ? `Décision limite : ${name} est tout juste dans la range (${fr(adv)}), se coucher ne coûte presque rien.` : `Trop serré : avec ${name}, il fallait ${fr(adv)}.`, detail: chart.detail, stage });
       } else {
-        out.push({ street: 'preflop', played, grade: 'mistake', tag: 'pre-loose', title: `Trop large : ${name} se couche ici depuis ${pos}.`, detail: chart.detail, stage });
+        out.push({ street: 'preflop', played, grade: borderline ? 'ok' : 'mistake', tag: 'pre-loose', title: borderline ? `Décision limite : ${name} est tout juste hors de la range depuis ${pos}, se coucher était un peu mieux.` : `Trop large : ${name} se couche ici depuis ${pos}.`, detail: chart.detail, stage });
       }
       return;
     }

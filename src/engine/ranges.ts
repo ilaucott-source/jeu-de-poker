@@ -372,7 +372,18 @@ export interface RangeChart {
   /** action conseillée pour chaque classe de main */
   advise: (name: string) => Advice;
   legend: { a: Advice; label: string }[];
+  /** libellés propres à la situation (« Pousser à tapis » au lieu de « Relancer (valeur) ») */
+  actionFr?: Partial<Record<Advice, string>>;
+  /** seuil de la range principale (top x) : les mains tout près sont des décisions limites */
+  edge?: number;
 }
+
+/** Libellé d'une action dans le contexte du tableau. */
+export const adviceFr = (chart: object | null | undefined, a: Advice) => (chart && 'actionFr' in chart ? (chart.actionFr as Partial<Record<Advice, string>> | undefined)?.[a] : undefined) ?? ADVICE_FR[a];
+
+const PUSH_FR: Partial<Record<Advice, string>> = { raise: 'Pousser à tapis', bluff: 'Pousser à tapis', fold: 'Se coucher' };
+/** « le top 45 % » ou « toutes tes mains sauf les pires » */
+const topFr = (x: number) => (x >= 0.995 ? 'toutes tes mains' : x >= 0.85 ? `presque toutes tes mains (top ${Math.round(x * 100)} %, seules les pires se couchent)` : `le top ${Math.round(x * 100)} %`);
 
 const isBluffCandidate = (name: string) =>
   name.endsWith('s') && (name[0] === 'A' || Math.abs(rankValue(`${name[0]}s` as Card) - rankValue(`${name[1]}s` as Card)) === 1);
@@ -405,7 +416,7 @@ const withTip = (detail: string, ctx: PreflopContext) => (ctx.info ? `${detail} 
 const effFr = (ctx: PreflopContext) => `${Math.round(ctx.effBB)} BB effectifs`;
 /** Précision quand ton vrai tapis est bien plus gros que le tapis effectif. */
 const effNote = (ctx: PreflopContext) =>
-  ctx.bb >= ctx.effBB * 1.4 ? ` (Tu as ${Math.round(ctx.bb)} BB, mais les adversaires encore en jeu n’en ont pas plus de ${Math.round(ctx.effBB)} : c’est le maximum que tu peux gagner ou perdre ici.)` : '';
+  ctx.covers && ctx.bb >= ctx.effBB * 1.4 ? ` (Tu as ${Math.round(ctx.bb)} BB, mais les adversaires encore en jeu n’en ont pas plus de ${Math.round(ctx.effBB)} : c’est le maximum que tu peux gagner ou perdre ici.)` : '';
 
 /** Range conseillée pour la décision préflop du héros, selon ce qui s'est passé avant lui, son tapis et le stade du tournoi. */
 export function preflopChart(hand: HandState, heroIndex: number): RangeChart | null {
@@ -431,18 +442,25 @@ export function preflopChart(hand: HandState, heroIndex: number): RangeChart | n
           { a: 'raise', label: `${shortStack ? 'Tapis' : 'Relancer'} · top ${Math.round(iso * 100)} %` },
           { a: 'call', label: 'Parole' },
         ],
+        actionFr: shortStack ? { raise: 'Pousser à tapis', call: 'Parole (checker)' } : { call: 'Parole (checker)' },
+        edge: iso,
       };
     }
     if (shortStack) {
       const push = Math.min(1, pushRange(pos, ctx.effBB, headsUp, deadMoneyBB(hand)) * ctx.tighten * (limps > 0 ? 0.7 : 1));
       return {
         title: `Tapis ou se coucher · ${effFr(ctx)} · ${posFr}`,
-        detail: withTip(`Avec ${effFr(ctx)}, une relance normale t’engage déjà : pousse à tapis le top ${Math.round(push * 100)} %, couche le reste.${effNote(ctx)}`, ctx),
+        detail: withTip(
+          `Avec ${effFr(ctx)}, une relance normale t’engage déjà : pousse à tapis ${topFr(push)}${push < 0.995 ? ', couche le reste' : ''}. ${ctx.effBB <= 3.5 && push >= 0.85 ? `À ce tapis, on te paiera presque toujours : seules comptent tes chances à l’abattage, il en faut environ ${Math.round((0.5 - 0.25 / Math.max(1, ctx.effBB)) * 100)} %. Les pires mains (32o, 72o…) n’y arrivent pas ; toutes les autres, oui.` : ctx.effBB <= 6 ? 'Avec si peu de jetons, se coucher coûte cher (les blinds pèsent lourd) : les mains moyennes deviennent des tapis rentables, même quand on te paie souvent.' : 'Tu gagnes les blinds quand il se couche, et tu gardes des chances quand il paie.'}${effNote(ctx)}`,
+          ctx,
+        ),
         advise: (n) => (topPercent(n) <= push ? 'raise' : 'fold'),
         legend: [
-          { a: 'raise', label: `Tapis · top ${Math.round(push * 100)} %` },
+          { a: 'raise', label: `Tapis · ${push >= 0.995 ? 'toutes les mains' : `top ${Math.round(push * 100)} %`}` },
           { a: 'fold', label: 'Se coucher' },
         ],
+        actionFr: PUSH_FR,
+        edge: push,
       };
     }
     let open = openRange(pos, headsUp) * (limps > 0 ? 0.7 : 1) * ctx.tighten;
@@ -462,6 +480,8 @@ export function preflopChart(hand: HandState, heroIndex: number): RangeChart | n
         { a: 'raise', label: `Relancer · top ${Math.round(open * 100)} %` },
         { a: 'fold', label: 'Se coucher' },
       ],
+      actionFr: { raise: 'Relancer' },
+      edge: open,
     };
   }
 
@@ -482,7 +502,7 @@ export function preflopChart(hand: HandState, heroIndex: number): RangeChart | n
     return {
       title: `${raiser.name} ${last.allIn ? 'a fait tapis' : 'a fait une grosse relance'} : payer ou se coucher ?`,
       detail: withTip(
-        `On lui prête le top ${Math.round((vr?.top ?? 0.1) * 100)} % (${vr?.why ?? 'relance'}). Il te faut ${Math.round(need * 100)} % de chances de gagner pour payer.${icmNote}`,
+        `On lui prête ${(vr?.top ?? 0.1) >= 0.995 ? 'n’importe quelle main' : `le top ${Math.round((vr?.top ?? 0.1) * 100)} %`} (${vr?.why ?? 'relance'}). Il te faut ${Math.round(need * 100)} % de chances de gagner pour payer.${icmNote}`,
         ctx,
       ),
       advise: (n) => (eqVsTops(n, ws) >= need ? 'call' : 'fold'),
@@ -513,6 +533,8 @@ export function preflopChart(hand: HandState, heroIndex: number): RangeChart | n
           ...(call ? [{ a: 'call' as Advice, label: 'Suivre (paires, assorties)' }] : []),
           { a: 'fold', label: 'Se coucher' },
         ],
+        actionFr: { raise: 'Relancer à tapis' },
+        edge: shove,
       };
     }
     const value = Math.max(0.03, r * 0.25);

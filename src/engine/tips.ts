@@ -51,7 +51,7 @@ export const STAGE_TIPS: Record<Stage, string> = {
   bubble:
     'Bulle (ICM au maximum) : perdre ton tapis coûte plus que doubler ne rapporte. Pour payer un tapis il faut nettement plus que la cote du pot. Le gros tapis met la pression ; les tapis moyens évitent de se battre entre eux.',
   itm: 'Dans l’argent : chaque élimination fait grimper les gains, l’ICM reste fort. Le plus petit tapis peut attendre que les autres sautent ; les autres attaquent ses blinds.',
-  headsup: 'Tête-à-tête : la cote change tout. Joue très large au bouton (plus de la moitié des mains), défends ta grosse blind souvent, et paie les tapis plus large.',
+  headsup: 'À deux, tout change : joue très large au bouton (plus de la moitié des mains), défends ta grosse blind souvent, et paie les tapis plus large.',
 };
 
 export function stageTip(info: StageInfo | null): string {
