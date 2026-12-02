@@ -3,7 +3,7 @@ import { legalActions, potTotal, type HandState, type PlayerAction } from './hol
 import { startingHandName } from './odds';
 import { estimateRanges, openRange, positionOf, preflopContext, topPercent, type RangeSpec } from './ranges';
 import { eqVsTops } from './preflopTable';
-import { callPrice, pushRange } from './tourney';
+import { callPrice, deadMoneyBB, pushRange } from './tourney';
 import { omahaTop } from './omaha';
 import { omahaPreflopChart } from './omahaAdvice';
 import { classFor, equityFor, outsFor, variantOf } from './variant';
@@ -213,7 +213,7 @@ function preflop(state: HandState, s: BotStyle, rng: () => number): PlayerAction
     }
     if (nl && ctx.effBB <= 12) {
       // Tapis ou se coucher (ranges de Nash approchées), ajustées au profil et à la bulle
-      const push = Math.min(1, pushRange(pos, ctx.effBB, headsUp) * ctx.tighten * (0.8 + 0.2 * loose) * (limpers ? 0.7 : 1) * (1 + (rng() - 0.5) * (1 - s.skill) * 0.4));
+      const push = Math.min(1, pushRange(pos, ctx.effBB, headsUp, deadMoneyBB(state)) * ctx.tighten * (0.8 + 0.2 * loose) * (limpers ? 0.7 : 1) * (1 + (rng() - 0.5) * (1 - s.skill) * 0.4));
       if (t <= push) return raiseAction(state, legal.maxTo);
       // erreur de débutant : suivre la blind au lieu de pousser
       if (s.skill < 0.4 && t <= push * 1.3 && toCall <= bb && rng() < 0.4 - s.skill) return { type: 'call' };

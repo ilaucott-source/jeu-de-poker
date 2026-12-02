@@ -77,6 +77,10 @@ export function outs(hole: Card[], board: Card[]): Out[] {
     if (mine === boardOnly) continue;
     // une paire faite uniquement avec une carte du tableau n'est pas une vraie amélioration
     if (mine === HandCategory.Pair && !hole.some((h) => rankValue(h) === rankValue(c))) continue;
+    // carte qui double le tableau sans toucher tes cartes : la « double paire » ou le brelan servent
+    // à tout le monde (faux outs, à ne pas compter)
+    const pairsBoard = board.some((b) => rankValue(b) === rankValue(c)) && !hole.some((h) => rankValue(h) === rankValue(c));
+    if (pairsBoard && (mine === HandCategory.TwoPair || mine === HandCategory.Trips)) continue;
     res.push({ card: c, makes: CATEGORY_NAMES_FR[mine] });
   }
   return res;
