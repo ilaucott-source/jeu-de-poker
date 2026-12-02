@@ -3,6 +3,7 @@ import { applyAction, legalActions, potTotal, startHand, type HandConfig, type H
 import { startingHandName } from './odds';
 import { ADVICE_FR, estimateRanges, positionOf, POSITION_FR, preflopChart, type Advice } from './ranges';
 import { callPrice, stageOf, stageTag } from './tourney';
+import { betEV, passiveEV, type BetEV } from './foldEquity';
 import { omahaLabel, omahaTop } from './omaha';
 import { omahaPreflopChart } from './omahaAdvice';
 import { equityFor, madeHandFr, outsFor, variantOf } from './variant';
@@ -25,7 +26,7 @@ export interface HandScript {
 }
 
 /** À augmenter quand l'analyse change : les anciennes mains sont réanalysées à l'ouverture. */
-export const ANALYSIS_VERSION = 3;
+export const ANALYSIS_VERSION = 4;
 
 export type Grade = 'good' | 'ok' | 'mistake';
 
@@ -87,6 +88,9 @@ function playedFr(a: PlayerAction, isBet: boolean): string {
 const kindOf = (a: PlayerAction): Advice | 'check' => (a.type === 'bet' || a.type === 'raise' ? 'raise' : a.type === 'call' ? 'call' : a.type === 'check' ? 'check' : 'fold');
 
 /** Analyse les décisions du joueur sur une main. */
+const feText = (b: BetEV) =>
+  `On peut estimer qu'ils se couchent environ ${pct(b.foldPct)} du temps (il en faut ${pct(b.feNeed)} pour un bluff pur), et que s'ils paient tu as encore ${pct(b.eqCalled)} de chances.`;
+
 export function analyzeHand(script: HandScript, heroId: string, iterations = 500): Decision[] {
   const states = replay(script);
   const out: Decision[] = [];
@@ -181,19 +185,24 @@ export function analyzeHand(script: HandScript, heroId: string, iterations = 500
         need = Math.max(need, price.icm);
       }
       const implied = draws >= 8 && st.board.length === 3 ? 0.08 : draws >= 8 ? 0.04 : 0;
+      // l'alternative agressive : relancer à tapis (ou fort) en semi-bluff, fold equity comprise
+      const shove = !draw27 && legal.canBetOrRaise && !icmNote && (draws >= 8 || e >= 0.3) && st.config.structure !== 'FL' ? betEV(st, legal.maxTo, Math.round(iterations * 0.6), 41 + k) : null;
+      const shoveGain = shove ? shove.ev - Math.max(0, e * (pot + legal.callAmount) - legal.callAmount) : 0;
+      const shoveBetter = shove && shoveGain > pot * 0.12;
+      const shoveNote = shove && shoveBetter ? ` Mais un tapis en semi-bluff rapportait : ${feText(shove)}` : '';
       if (kind === 'fold') {
-        if (e > need + 0.1) out.push({ street: st.street, played, grade: 'mistake', tag: 'fold-odds', title: 'Couché alors que la cote était bonne.', detail: `${base}, il en fallait ${pct(need)} pour suivre.${icmNote}`, equity: e, need });
+        if (e > need + 0.1) out.push({ street: st.street, played, grade: 'mistake', tag: 'fold-odds', title: 'Couché alors que la cote était bonne.', detail: `${base}, il en fallait ${pct(need)} pour suivre.${icmNote}${shoveNote}`, equity: e, need });
+        else if (shoveBetter) out.push({ street: st.street, played, grade: 'ok', tag: 'fe-missed', title: 'Payer ne valait pas le coup, mais relancer à tapis si.', detail: `${base}, il en fallait ${pct(need)} pour suivre.${shoveNote}`, equity: e, need });
         else out.push({ street: st.street, played, grade: 'good', title: 'Bon abandon.', detail: `${base}, il en fallait ${pct(need)}.${icmNote}`, equity: e, need });
       } else if (kind === 'call') {
         if (icmNote && e + implied < need - 0.03 && e + implied >= chipNeed - 0.03)
           out.push({ street: st.street, played, grade: 'mistake', tag: 'icm-call', title: 'Call rentable en jetons, mais trop risqué en tournoi.', detail: `${base}.${icmNote}`, equity: e, need });
-        else if (e + implied < need - 0.07) out.push({ street: st.street, played, grade: 'mistake', tag: 'call-no-odds', title: 'Suivi sans la cote.', detail: `${base}, il en fallait ${pct(need)}.${draws >= 8 ? ' Même avec ton tirage, le prix était trop élevé.' : ''}${icmNote}`, equity: e, need });
+        else if (e + implied < need - 0.07) out.push({ street: st.street, played, grade: 'mistake', tag: 'call-no-odds', title: 'Suivi sans la cote.', detail: `${base}, il en fallait ${pct(need)}.${draws >= 8 ? ' Même avec ton tirage, le prix était trop élevé.' : ''}${icmNote}${shoveNote}`, equity: e, need });
         else if (e > 0.7 && legal.canBetOrRaise) out.push({ street: st.street, played, grade: 'ok', tag: 'raise-missed', title: 'Main très forte : une relance rapportait sans doute plus.', detail: `${base}.`, equity: e, need });
         else out.push({ street: st.street, played, grade: 'good', title: 'Suivre était rentable.', detail: `${base}, il en fallait ${pct(need)}.${icmNote}`, equity: e, need });
       } else {
         if (e >= 0.55) out.push({ street: st.street, played, grade: 'good', title: 'Relance de valeur.', detail: `${base}.`, equity: e });
-        else if (draws >= 8) out.push({ street: st.street, played, grade: 'good', title: 'Semi-bluff avec un tirage.', detail: `${base}, avec ${draws} outs pour t'améliorer.`, equity: e });
-        else out.push({ street: st.street, played, grade: 'ok', tag: 'bluff-raise', title: 'Relance en bluff.', detail: `${base}. Ça marche si l'adversaire se couche souvent ; contre un joueur qui paie tout, évite.`, equity: e });
+        else pushBluff(st, k, a, e, base, draws, true);
       }
       return;
     }
@@ -204,10 +213,31 @@ export function analyzeHand(script: HandScript, heroId: string, iterations = 500
     } else {
       const size = (a as { to: number }).to / Math.max(1, pot);
       if (e >= 0.55) out.push({ street: st.street, played, grade: size < 0.25 && e > 0.75 ? 'ok' : 'good', title: size < 0.25 && e > 0.75 ? 'Bonne mise, mais un peu petite pour une main aussi forte.' : 'Mise de valeur.', detail: `${base}. Mise de ${pct(size)} du pot.`, equity: e });
-      else if (draws >= 8) out.push({ street: st.street, played, grade: 'good', title: 'Semi-bluff avec un tirage.', detail: `${base}, avec ${draws} outs.`, equity: e });
-      else if (e < fair - 0.1 && ranges.length >= 2) out.push({ street: st.street, played, grade: 'mistake', tag: 'multi-bluff', title: 'Bluff contre plusieurs adversaires.', detail: `${base}. Un bluff réussit rarement quand plusieurs joueurs peuvent payer.`, equity: e });
-      else out.push({ street: st.street, played, grade: 'ok', tag: 'weak-bet', title: 'Mise sans grosse main.', detail: `${base}. Acceptable en bluff contre un seul adversaire prudent.`, equity: e });
+      else pushBluff(st, k, a, e, base, draws, false);
     }
+  };
+
+  /** Mise ou relance sans grosse main : jugée sur son espérance, fold equity comprise. */
+  const pushBluff = (st: HandState, k: number, a: PlayerAction, e: number, base: string, draws: number, isRaise: boolean) => {
+    const legal = legalActions(st)!;
+    const played = playedFr(a, legal.isBet);
+    const word = isRaise ? 'Relance' : 'Mise';
+    const semi = draws >= 8 ? `semi-bluff avec ${draws} outs` : 'bluff';
+    const b = variantOf(st) === 'draw27' ? null : betEV(st, (a as { to: number }).to, Math.round(iterations * 0.6), 53 + k);
+    if (!b) {
+      out.push({ street: st.street, played, grade: draws >= 8 ? 'good' : 'ok', tag: draws >= 8 ? undefined : 'weak-bet', title: `${word} en ${semi}.`, detail: `${base}.`, equity: e });
+      return;
+    }
+    const pot = potTotal(st);
+    const gain = b.ev - passiveEV(st, e);
+    const multi = b.opps.length >= 2;
+    const detail = `${base}. ${feText(b)}`;
+    if (gain >= -pot * 0.03)
+      out.push({ street: st.street, played, grade: 'good', title: `${word} rentable grâce à la fold equity (${semi}).`, detail: `${detail} Au total, ça rapportait plus que ${legal.callAmount > 0 ? 'suivre ou se coucher' : 'checker'}.`, equity: e });
+    else if (gain >= -pot * 0.15)
+      out.push({ street: st.street, played, grade: 'ok', tag: draws >= 8 ? 'semi-thin' : 'weak-bet', title: `${word} en ${semi} un peu juste.`, detail: `${detail} Ça se défend, mais ${legal.callAmount > 0 ? 'suivre ou se coucher' : 'checker'} rapportait un peu plus.`, equity: e });
+    else
+      out.push({ street: st.street, played, grade: 'mistake', tag: multi ? 'multi-bluff' : 'bad-bluff', title: multi ? 'Bluff contre plusieurs adversaires.' : `${word} en ${semi} trop chère.`, detail: `${detail}${multi ? ' Contre plusieurs joueurs, il est rare que tous se couchent.' : ' Ils ne se couchent pas assez souvent pour ce prix.'}`, equity: e });
   };
   states.forEach((st, k) => {
     const before = out.length;

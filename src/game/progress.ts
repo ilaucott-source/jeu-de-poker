@@ -139,4 +139,7 @@ export const MISTAKE_FR: Record<string, { label: string; tip: string }> = {
   'draw-too-many': { label: 'Trop de cartes changées (2-7)', tip: 'Garde tes cartes basses différentes : tirer 3 cartes au lieu de 2 fait chuter tes chances.' },
   'draw-keep-high': { label: 'Cartes trop hautes gardées (2-7)', tip: 'Au 2-7, une carte au-dessus de 8 est presque toujours à changer, sauf au dernier tirage avec une main faite.' },
   'weak-bet': { label: 'Mises sans grosse main', tip: 'Choisis tes bluffs : un seul adversaire, une carte qui fait peur, une histoire cohérente.' },
+  'bad-bluff': { label: 'Bluffs trop chers', tip: 'Un bluff doit faire coucher l’adversaire plus souvent que « mise ÷ (mise + pot) » : regarde la ligne fold equity des Stats avant de miser gros.' },
+  'semi-thin': { label: 'Semi-bluffs un peu justes', tip: 'Un tirage aide, mais vérifie que les couchers + tes outs suffisent (Stats, « Pour relancer »).' },
+  'fe-missed': { label: 'Fold equity oubliée', tip: 'Avec un gros tirage, payer est souvent trop cher, mais relancer (à tapis) l’est moins : tu gagnes quand ils se couchent ET quand tu touches.' },
 };

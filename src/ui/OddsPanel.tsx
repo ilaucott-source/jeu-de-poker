@@ -18,6 +18,7 @@ import {
 } from '../engine/ranges';
 import { callPrice, rankFr, stackInfo, stageOf } from '../engine/tourney';
 import { stageTip } from '../engine/tips';
+import { betEV, passiveEV } from '../engine/foldEquity';
 import { CardView } from './CardView';
 import { useEquity } from './useEquity';
 import { isCompactLandscape } from './layout';
@@ -71,6 +72,8 @@ function HoldemOddsPanel({ hand, heroId, raiseTo, onClose }: Props) {
   const need = potOddsNeeded(toCall, pot);
   const risk = raiseTo && legal?.canBetOrRaise ? raiseTo - hero.bet : 0;
   const feNeed = foldEquityNeeded(risk, pot);
+  const fe = useMemo(() => (risk > 0 && raiseTo && !hero.folded ? betEV(hand, raiseTo, 250) : null), [hand, raiseTo, risk, hero.folded]);
+  const feGain = fe && eq ? fe.ev - passiveEV(hand, eq.vsRange) : null;
   const fair = ranges.length ? 1 / (ranges.length + 1) : 0;
   const heroAdvice = chart && name ? chart.advise(name) : oChart ? oChart.adviseTop(handTop) : null;
   const stage = useMemo(() => stageOf(hand), [hand]);
@@ -221,12 +224,25 @@ function HoldemOddsPanel({ hand, heroId, raiseTo, onClose }: Props) {
             <section>
               <h4>{legal?.isBet ? 'Pour miser' : 'Pour relancer à'} {raiseTo}</h4>
               <p>
-                En bluff, ça rapporte si les adversaires se couchent plus de <b>{pct(feNeed)}</b> du temps.
-                {eq && (
+                En bluff pur, ça rapporte si les adversaires se couchent plus de <b>{pct(feNeed)}</b> du temps.
+                {fe ? (
                   <>
                     {' '}
-                    S'ils paient, tu gardes environ <b>{pct(eq.vsRange)}</b> de chances (un peu moins en réalité : ceux qui paient ont souvent de bonnes mains).
+                    On estime qu'ils se couchent environ <b>{pct(fe.foldPct)}</b> du temps, et que s'ils paient tu as encore <b>{pct(fe.eqCalled)}</b> de chances.{' '}
+                    {feGain !== null &&
+                      (feGain >= -pot * 0.03 ? (
+                        <span className="good">Avec la fold equity, cette {legal?.isBet ? 'mise' : 'relance'} est rentable{feGain > pot * 0.05 ? ` (≈ +${Math.round(feGain)} jetons par rapport à ${toCall > 0 ? 'suivre ou te coucher' : 'checker'})` : ''}.</span>
+                      ) : (
+                        <span className="bad">Même avec la fold equity, {toCall > 0 ? 'suivre ou te coucher' : 'checker'} rapporte plus.</span>
+                      ))}
                   </>
+                ) : (
+                  eq && (
+                    <>
+                      {' '}
+                      S'ils paient, tu gardes environ <b>{pct(eq.vsRange)}</b> de chances (un peu moins en réalité : ceux qui paient ont souvent de bonnes mains).
+                    </>
+                  )
                 )}
               </p>
             </section>
