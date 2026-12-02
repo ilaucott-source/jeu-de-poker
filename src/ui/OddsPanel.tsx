@@ -18,7 +18,7 @@ import {
 } from '../engine/ranges';
 import { callPrice, rankFr, stackInfo, stageOf } from '../engine/tourney';
 import { stageTip } from '../engine/tips';
-import { betEV, passiveEV } from '../engine/foldEquity';
+import { betEV, impliedOdds, passiveEV } from '../engine/foldEquity';
 import { CardView } from './CardView';
 import { useEquity } from './useEquity';
 import { isCompactLandscape } from './layout';
@@ -74,6 +74,7 @@ function HoldemOddsPanel({ hand, heroId, raiseTo, onClose }: Props) {
   const feNeed = foldEquityNeeded(risk, pot);
   const fe = useMemo(() => (risk > 0 && raiseTo && !hero.folded ? betEV(hand, raiseTo, 250) : null), [hand, raiseTo, risk, hero.folded]);
   const feGain = fe && eq ? fe.ev - passiveEV(hand, eq.vsRange) : null;
+  const drawOuts = useMemo(() => (board.length >= 3 && board.length < 5 && !hero.folded ? outsFor(variant, hole, board).length : 0), [variant, hole.join(''), board.join(''), hero.folded]); // eslint-disable-line react-hooks/exhaustive-deps
   const fair = ranges.length ? 1 / (ranges.length + 1) : 0;
   const heroAdvice = chart && name ? chart.advise(name) : oChart ? oChart.adviseTop(handTop) : null;
   const stage = useMemo(() => stageOf(hand), [hand]);
@@ -81,6 +82,7 @@ function HoldemOddsPanel({ hand, heroId, raiseTo, onClose }: Props) {
   const lastBet = [...hand.log].reverse().find((a) => a.street === hand.street && (a.type === 'bet' || a.type === 'raise'));
   const price = myTurn && toCall > 0 && lastBet && stage && stage.pressure > 0 && toCall >= hero.stack * 0.4 ? callPrice(hand, heroIndex, hand.players.findIndex((p) => p.id === lastBet.playerId)) : null;
   const needAll = price ? Math.max(need, price.icm) : need;
+  const io = myTurn && toCall > 0 && drawOuts >= 8 && !price ? (eq ? impliedOdds(hand, eq.vsRange) : null) : null;
 
   return (
     <aside className="odds-panel" aria-label="Statistiques de ta main">
@@ -214,7 +216,10 @@ function HoldemOddsPanel({ hand, heroId, raiseTo, onClose }: Props) {
                   (eq.vsRange >= needAll ? (
                     <span className="good">Tu as {pct(eq.vsRange)} : suivre est rentable.</span>
                   ) : (
-                    <span className="bad">Tu as {pct(eq.vsRange)} : pas assez, sauf gains futurs.</span>
+                    <span className="bad">
+                      Tu as {pct(eq.vsRange)} : pas assez.
+                      {io && (io.ok ? ` Mais avec ton tirage, les cotes implicites sauvent le call : il faut gagner encore ${Math.round(io.needed)} jetons quand il rentre, les tapis le permettent.` : ` Même avec ton tirage : il faudrait gagner encore ${Math.round(io.needed)} jetons quand il rentre, les tapis restants ne suffisent pas.`)}
+                    </span>
                   ))}
               </p>
             </section>

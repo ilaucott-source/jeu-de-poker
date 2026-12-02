@@ -2,6 +2,7 @@ import type { Card } from './cards';
 import { potTotal, type HandState } from './holdem';
 import { estimateRanges, type RangeSpec } from './ranges';
 import { equityFor, variantOf } from './variant';
+import { stackInfo, stageOf } from './tourney';
 
 /**
  * Fold equity : une mise rapporte de deux façons.
@@ -33,6 +34,8 @@ export interface BetEV {
   ev: number;
   /** jetons que tu ajoutes au pot */
   risk: number;
+  /** poids des jetons perdus en tournoi (1 en cash game) */
+  bubbleFactor: number;
   opps: OpponentFold[];
 }
 
@@ -77,8 +80,12 @@ export function betEV(state: HandState, to: number, iterations = 300, seed = 7):
   }
   const eqCalled = equityFor(variant, hole, state.board, specs, iterations, seed);
   const finalPot = pot + risk + biggestCall;
-  const ev = foldAll * pot + (1 - foldAll) * (eqCalled * finalPot - risk);
-  return { foldPct: foldAll, feNeed: risk / (risk + pot), eqCalled, ev, risk, opps };
+  // tournoi près de l'argent : perdre des jetons coûte plus que d'en gagner ne rapporte (facteur de bulle),
+  // surtout pour les tapis moyens ; le gros tapis, qui couvre tout le monde, y est moins exposé
+  const info = stageOf(state);
+  const bubbleFactor = info && info.pressure > 0 ? 1 + info.pressure * (stackInfo(state, state.toAct).coversAll ? 0.15 : 0.5) : 1;
+  const ev = foldAll * pot + (1 - foldAll) * (eqCalled * (finalPot - risk) - (1 - eqCalled) * risk * bubbleFactor);
+  return { foldPct: foldAll, feNeed: risk / (risk + pot), eqCalled, ev, risk, opps, bubbleFactor };
 }
 
 /** Espérance des options passives, pour comparer : se coucher = 0, suivre = équité × pot final − mise. */
@@ -90,4 +97,23 @@ export function passiveEV(state: HandState, equity: number): number {
   // parole : on ne réalise pas toute son équité (on se couche parfois avant l'abattage)
   if (toCall === 0) return equity * pot * 0.85;
   return Math.max(0, equity * (pot + toCall) - toCall);
+}
+
+/**
+ * Cotes implicites d'un tirage : pour payer sans la cote, il faut gagner ensuite au moins
+ * X = mise ÷ chances de gagner − (pot + mise) quand le tirage rentre. Possible seulement si
+ * les tapis restants le permettent (on compte qu'on récupère environ un tiers du tapis effectif restant,
+ * moins s'il ne reste qu'une carte).
+ */
+export function impliedOdds(state: HandState, winChance: number): { needed: number; available: number; ok: boolean } | null {
+  if (state.toAct === null || winChance <= 0 || state.board.length >= 5) return null;
+  const me = state.players[state.toAct];
+  const toCall = Math.min(Math.max(0, state.currentBet - me.bet), me.stack);
+  if (toCall <= 0) return null;
+  const pot = potTotal(state);
+  const needed = Math.max(0, toCall / winChance - (pot + toCall));
+  const behindMe = me.stack - toCall;
+  const behindOpp = Math.max(0, ...state.players.filter((p, i) => i !== state.toAct && !p.folded && !p.out).map((p) => p.stack));
+  const available = Math.min(behindMe, behindOpp) * (state.board.length === 3 ? 0.33 : 0.25);
+  return { needed, available, ok: available >= needed };
 }

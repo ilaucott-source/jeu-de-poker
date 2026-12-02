@@ -3,7 +3,7 @@ import { applyAction, legalActions, potTotal, startHand, type HandConfig, type H
 import { startingHandName } from './odds';
 import { ADVICE_FR, estimateRanges, positionOf, POSITION_FR, preflopChart, type Advice } from './ranges';
 import { callPrice, stageOf, stageTag } from './tourney';
-import { betEV, passiveEV, type BetEV } from './foldEquity';
+import { betEV, impliedOdds, passiveEV, type BetEV } from './foldEquity';
 import { omahaLabel, omahaTop } from './omaha';
 import { omahaPreflopChart } from './omahaAdvice';
 import { equityFor, madeHandFr, outsFor, variantOf } from './variant';
@@ -89,7 +89,7 @@ const kindOf = (a: PlayerAction): Advice | 'check' => (a.type === 'bet' || a.typ
 
 /** Analyse les décisions du joueur sur une main. */
 const feText = (b: BetEV) =>
-  `On peut estimer qu'ils se couchent environ ${pct(b.foldPct)} du temps (il en faut ${pct(b.feNeed)} pour un bluff pur), et que s'ils paient tu as encore ${pct(b.eqCalled)} de chances.`;
+  `On peut estimer qu'ils se couchent environ ${pct(b.foldPct)} du temps (il en faut ${pct(b.feNeed)} pour un bluff pur), et que s'ils paient tu as encore ${pct(b.eqCalled)} de chances.${b.bubbleFactor > 1.05 ? ` En tournoi près de l'argent, les jetons perdus pèsent environ ${b.bubbleFactor.toFixed(1).replace('.', ',')} fois plus que ceux gagnés : ramasser le pot tout de suite vaut cher.` : ''}`;
 
 export function analyzeHand(script: HandScript, heroId: string, iterations = 500): Decision[] {
   const states = replay(script);
@@ -184,7 +184,10 @@ export function analyzeHand(script: HandScript, heroId: string, iterations = 500
         if (price.icm > need + 0.015) icmNote = ` ${info.label} : avec l'ICM il fallait ${pct(price.icm)} et non ${pct(need)}, car perdre ce tapis coûte plus que le doubler ne rapporte.`;
         need = Math.max(need, price.icm);
       }
-      const implied = draws >= 8 && st.board.length === 3 ? 0.08 : draws >= 8 ? 0.04 : 0;
+      // cotes implicites : seulement avec un vrai tirage et assez de jetons derrière pour se faire payer quand il rentre
+      const io = draws >= 8 && !icmNote ? impliedOdds(st, e) : null;
+      const implied = io?.ok ? Math.max(0, need - e) + 0.01 : 0;
+      const ioNote = io && e < need ? (io.ok ? ` Les cotes implicites compensent : quand ton tirage rentre, il te faut gagner encore ${Math.round(io.needed)} jetons, et les tapis le permettent.` : ` Pas de cotes implicites suffisantes : il faudrait gagner encore ${Math.round(io.needed)} jetons quand ton tirage rentre, les tapis restants ne le permettent pas.`) : '';
       // l'alternative agressive : relancer à tapis (ou fort) en semi-bluff, fold equity comprise
       const shove = !draw27 && legal.canBetOrRaise && !icmNote && (draws >= 8 || e >= 0.3) && st.config.structure !== 'FL' ? betEV(st, legal.maxTo, Math.round(iterations * 0.6), 41 + k) : null;
       const shoveGain = shove ? shove.ev - Math.max(0, e * (pot + legal.callAmount) - legal.callAmount) : 0;
@@ -197,9 +200,9 @@ export function analyzeHand(script: HandScript, heroId: string, iterations = 500
       } else if (kind === 'call') {
         if (icmNote && e + implied < need - 0.03 && e + implied >= chipNeed - 0.03)
           out.push({ street: st.street, played, grade: 'mistake', tag: 'icm-call', title: 'Call rentable en jetons, mais trop risqué en tournoi.', detail: `${base}.${icmNote}`, equity: e, need });
-        else if (e + implied < need - 0.07) out.push({ street: st.street, played, grade: 'mistake', tag: 'call-no-odds', title: 'Suivi sans la cote.', detail: `${base}, il en fallait ${pct(need)}.${draws >= 8 ? ' Même avec ton tirage, le prix était trop élevé.' : ''}${icmNote}${shoveNote}`, equity: e, need });
+        else if (e + implied < need - 0.07) out.push({ street: st.street, played, grade: 'mistake', tag: 'call-no-odds', title: 'Suivi sans la cote.', detail: `${base}, il en fallait ${pct(need)}.${ioNote}${icmNote}${shoveNote}`, equity: e, need });
         else if (e > 0.7 && legal.canBetOrRaise) out.push({ street: st.street, played, grade: 'ok', tag: 'raise-missed', title: 'Main très forte : une relance rapportait sans doute plus.', detail: `${base}.`, equity: e, need });
-        else out.push({ street: st.street, played, grade: 'good', title: 'Suivre était rentable.', detail: `${base}, il en fallait ${pct(need)}.${icmNote}`, equity: e, need });
+        else out.push({ street: st.street, played, grade: 'good', title: e < need ? (io?.ok ? 'Suivre se justifiait par les cotes implicites.' : 'Call limite, ça se défend.') : 'Suivre était rentable.', detail: `${base}, il en fallait ${pct(need)}.${e < need ? ioNote : ''}${icmNote}`, equity: e, need });
       } else {
         if (e >= 0.55) out.push({ street: st.street, played, grade: 'good', title: 'Relance de valeur.', detail: `${base}.`, equity: e });
         else pushBluff(st, k, a, e, base, draws, true);
