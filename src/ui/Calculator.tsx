@@ -5,8 +5,9 @@ import { callShoveRange, pushRange } from '../engine/tourney';
 import { exampleCards, flopOdds } from '../engine/flopOdds';
 import { SOURCES, TIPS } from '../engine/tips';
 import { CardView } from './CardView';
+import { EquityCalc } from './EquityCalc';
 
-type Tab = 'calc' | 'tips';
+type Tab = 'calc' | 'equity' | 'tips';
 const pct = (x: number) => `${Math.round(x * 100)} %`;
 const pct1 = (x: number) => `${(Math.round(x * 1000) / 10).toLocaleString('fr-FR')} %`;
 const STACKS = [5, 8, 10, 12, 15, 20, 30, 50, 100];
@@ -37,7 +38,22 @@ function heat(e: number, fair: number) {
 }
 
 export function Calculator({ onClose }: { onClose: () => void }) {
-  const [tab, setTab] = useState<Tab>('calc');
+  const [tab, setTabRaw] = useState<Tab>(() => {
+    try {
+      const t = localStorage.getItem('poker.calc.tab');
+      return t === 'equity' || t === 'tips' ? t : 'calc';
+    } catch {
+      return 'calc';
+    }
+  });
+  const setTab = (t: Tab) => {
+    setTabRaw(t);
+    try {
+      localStorage.setItem('poker.calc.tab', t);
+    } catch {
+      /* sans importance */
+    }
+  };
   const [hand, setHand] = useState('AKs');
   const [opp, setOpp] = useState(5);
   const players = opp + 1;
@@ -69,11 +85,14 @@ export function Calculator({ onClose }: { onClose: () => void }) {
         <button className="pill" onClick={onClose}>‹ Menu</button>
         <span className="title"><b>Probabilités</b></span>
         <div className="segmented calc-tabs">
-          <button className={tab === 'calc' ? 'on' : ''} onClick={() => setTab('calc')}>Calculateur</button>
+          <button className={tab === 'calc' ? 'on' : ''} onClick={() => setTab('calc')}>Mains</button>
+          <button className={tab === 'equity' ? 'on' : ''} onClick={() => setTab('equity')}>Équité</button>
           <button className={tab === 'tips' ? 'on' : ''} onClick={() => setTab('tips')}>Repères</button>
         </div>
       </header>
-      {tab === 'calc' ? (
+      {tab === 'equity' ? (
+        <EquityCalc />
+      ) : tab === 'calc' ? (
         <div className="calc">
           <section className="calc-grid-col">
             <div className="calc-controls">
