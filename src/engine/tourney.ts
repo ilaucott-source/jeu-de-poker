@@ -188,20 +188,34 @@ export function callPrice(h: HandState, heroIdx: number, villainIdx: number): Ca
 
 /**
  * Part des mains à pousser à tapis, premier à parler, selon la position et le tapis effectif.
- * Ordres de grandeur des tables de Nash (sans ante) : petite blind ~57 % à 10 BB, ~74 % à 5 BB ;
- * bouton ~35 % ; premier de parole ~12 %.
+ * Calé sur les tables de Nash en tête-à-tête sans ante (petite blind : 72 % à 5 BB, 62 % à 8 BB,
+ * 58 % à 10 BB, 54 % à 12 BB, 46 % à 15 BB, 40 % à 20 BB) ; plus il reste de joueurs derrière, plus c'est serré.
+ * Les antes gonflent le pot : avec une ante de grosse blind, 58 % devient ~71 % à 10 BB.
  */
 const PUSH_BASE: Record<string, number> = { SB: 0.57, BTN: 0.36, CO: 0.27, HJ: 0.21, MP: 0.17, 'UTG+1': 0.13, UTG: 0.14, 'UTG*': 0.11, BB: 0.57 };
 
-export function pushRange(pos: string, effBB: number, headsUp: boolean): number {
-  const base = headsUp ? 0.6 : PUSH_BASE[pos] ?? 0.2;
-  const f = Math.pow(10 / Math.max(1.5, effBB), 0.75);
-  return Math.min(1, base * f);
+/** Effet du tapis : la range s'élargit doucement sous 10 BB, se resserre plus vite au-dessus. */
+const stackFactor = (effBB: number, below: number, above: number) => {
+  const s = Math.max(1.5, effBB);
+  return Math.pow(10 / s, s < 10 ? below : above);
+};
+
+/** Effet des antes : `potBB` = blinds + antes au milieu avant toute action, en BB (1,5 sans ante). */
+const anteFactor = (potBB: number, k: number) => Math.pow(Math.max(1.5, potBB) / 1.5, k);
+
+export function pushRange(pos: string, effBB: number, headsUp: boolean, potBB = 1.5): number {
+  const base = headsUp ? 0.585 : PUSH_BASE[pos] ?? 0.2;
+  return Math.min(1, base * stackFactor(effBB, 0.35, 0.55) * anteFactor(potBB, 0.4));
 }
 
-/** Part des mains avec lesquelles payer un tapis adverse (approximation des tables de Nash). */
-export function callShoveRange(shoverRange: number, effBB: number): number {
+/** Part des mains avec lesquelles payer un tapis adverse (approximation des tables de Nash : 38 % contre 58 % à 10 BB). */
+export function callShoveRange(shoverRange: number, effBB: number, potBB = 1.5): number {
   // contre un pousseur très large, on paie plus large ; plus le tapis est court, plus la cote est bonne
-  const f = Math.pow(10 / Math.max(1.5, effBB), 0.5);
-  return Math.min(1, Math.max(0.03, shoverRange * 0.62 * f));
+  return Math.min(1, Math.max(0.03, shoverRange * 0.64 * stackFactor(effBB, 0.5, 0.35) * anteFactor(potBB, 0.25)));
+}
+
+/** Blinds et antes au milieu au début de la main, en grosses blinds. */
+export function deadMoneyBB(h: HandState): number {
+  const n = h.players.filter((p) => !p.out).length;
+  return (h.config.smallBlind + h.config.bigBlind + (h.config.ante ?? 0) * n) / h.config.bigBlind;
 }

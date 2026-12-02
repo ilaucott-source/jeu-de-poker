@@ -28,6 +28,13 @@ export const SOURCES: Record<string, Source> = {
   wiki27: { name: 'Wikipédia : Lowball (2-7 / Deuce to Seven)', url: 'https://en.wikipedia.org/wiki/Lowball_(poker)' },
   pn27: { name: 'PokerNews : règles et conseils du 2-7 Triple Draw', url: 'https://www.pokernews.com/poker-rules/deuce7triple-draw.htm' },
   tpt27: { name: 'Forum TwoPlusTwo : quelles mains jouer avant le tirage en 2-7 Triple Draw', url: 'https://forumserver.twoplustwo.com/21/other-poker-games/preflop-2-7tdl-hand-chart-1321373/' },
+  solvedHand: { name: 'Solved Hand : formules du poker (cote, EV, fold equity, MDF, SPR, ICM)', url: 'https://www.solvedhand.com/maths' },
+  vipFoldEquity: { name: 'VIP Grinders : fold equity et semi-bluff, formule et exemples', url: 'https://www.vip-grinders.com/poker-strategy/fold-equity/' },
+  mdf: { name: 'PokerSkill : fréquence minimale de défense (MDF)', url: 'https://www.pokerskill.com/poker-glossary/minimum-defense-frequency/' },
+  setMining: { name: 'PokerNews : jouer les petites paires pour le brelan (set mining)', url: 'https://www.pokernews.com/strategy/set-mining-101-do-you-have-the-right-odds-to-hit-your-set-35667.htm' },
+  takeDown: { name: 'Dara O’Kearney (PokerStrategy) : en tournoi, ramasser le pot compte plus', url: 'https://www.pokerstrategy.com/news/content/Why-taking-the-pot-down-is-more-important-in-tournaments_132850/' },
+  pushFoldLevelUp: { name: 'PokerLevelUp : tables de Nash tapis ou se coucher, effet des antes', url: 'https://pokerlevelup.com/learn/push-fold-charts' },
+  pushFoldJarvis: { name: 'JarvisPoker : fréquences de Nash en tête-à-tête de 2 à 15 BB', url: 'https://jarvispoker.com/push-fold' },
   mit: { name: 'MIT, cours « Poker Theory and Analytics » : tournois', url: 'https://ocw.mit.edu/courses/15-s50-poker-theory-and-analytics-january-iap-2015/46fde8cc2fdf3e4e0453fe3730680a5e_MIT15_S50IAP15_L5_Tournmt.pdf' },
 };
 
@@ -63,7 +70,8 @@ export const TIPS: { group: string; items: Tip[] }[] = [
     group: 'Probabilités de base',
     items: [
       { title: 'Cote du pot', body: 'Pour suivre, compare tes chances au prix : il faut au moins (mise à payer) ÷ (pot + mise à payer). Payer 50 dans un pot de 100 demande 33 % d’équité.', source: 'potOdds' },
-      { title: 'Règle du 4 et du 2', body: 'Au flop, outs × 4 ≈ % d’arriver à la rivière ; au turn, outs × 2. Un tirage couleur (9 outs) vaut ≈ 35 % au flop, ≈ 19 % au turn.', source: 'equityGuide' },
+      { title: 'Règle du 4 et du 2', body: 'Au flop, outs × 4 ≈ % d’arriver à la rivière ; au turn, outs × 2. Un tirage couleur (9 outs) vaut ≈ 35 % au flop, ≈ 19,6 % au turn. Au-delà de 9 outs la règle exagère : 15 outs font 54 % et non 60 %. Les Stats affichent le calcul exact.', source: 'solvedHand' },
+      { title: 'Les faux outs', body: 'Une carte qui double le tableau sans toucher tes cartes donne une « double paire » à tout le monde : ce n’est pas un out. Méfie-toi aussi des outs qui complètent une main plus forte chez l’adversaire (ta couleur quand le tableau est pairé). Les Stats ne comptent pas les premiers.', source: 'solvedHand' },
       { title: 'Paire contre deux cartes hautes', body: 'QQ contre AK : 57 % contre 43 %, le fameux « flip ». Une paire contre une paire plus faible : ≈ 82 %. AK contre AQ (main dominée) : ≈ 73 %.', source: 'equityGuide' },
       { title: 'Le flop', body: 'Une paire en main touche un brelan ou mieux 12 % du temps au flop (1 fois sur 8,5). Deux cartes assorties font la couleur au flop moins de 1 % du temps, un tirage couleur ≈ 11 %.', source: 'equityGuide' },
       { title: 'Brelan contre tirages', body: 'Un brelan au flop gagne ≈ 75 % contre un tirage couleur ou quinte, mais seulement ≈ 58 % contre un gros tirage combiné.', source: 'equityGuide' },
@@ -74,8 +82,28 @@ export const TIPS: { group: string; items: Tip[] }[] = [
     items: [
       { title: 'Compter en grosses blinds', body: 'Ton tapis en BB (ou M = tapis ÷ blinds et antes) décide de ton jeu. Zone verte (M ≥ 20) : tout est possible. Jaune (10-20) : moins de petites paires et connecteurs. Orange (6-10) : relance en premier ou couche-toi. Rouge (< 6) : tapis ou se coucher.', source: 'harrington' },
       { title: 'Tapis effectif', body: 'C’est le plus petit des deux tapis entre toi et le plus gros adversaire encore dans le coup : le maximum que tu peux gagner ou perdre sur la main. Avec 33 BB face à des adversaires qui en ont au plus 10, tu joues comme à 10 BB (tapis ou se coucher), mais sans risquer ta place.', source: 'harrington' },
-      { title: 'Tapis ou se coucher', body: 'À 10 BB en tête-à-tête, la petite blind pousse ≈ 57 % des mains et la grosse blind paie ≈ 38 %. À 5 BB : ≈ 74 % et 69 %. Plus tu parles tôt à une grande table, plus c’est serré.', source: 'nash' },
+      { title: 'Tapis ou se coucher', body: 'En tête-à-tête sans ante, la petite blind pousse ≈ 72 % des mains à 5 BB, 58 % à 10 BB, 46 % à 15 BB, 40 % à 20 BB ; la grosse blind paie ≈ 63 %, 38 %, 29 % et 22 %. Avec des antes, c’est plus large (≈ 71 % à pousser à 10 BB). Plus tu parles tôt à une grande table, plus c’est serré.', source: 'pushFoldJarvis' },
+      { title: 'Pousser plus large que payer', body: 'Celui qui pousse gagne aussi quand l’autre se couche (fold equity) ; celui qui paie ne gagne qu’à l’abattage. D’où l’écart : à 10 BB, 58 % des mains à pousser mais 38 % à payer.', source: 'pushFoldLevelUp' },
       { title: 'Relancer à tapis sur une ouverture', body: 'Entre 15 et 20 BB, pousser sur une relance d’ouverture avec 99+ et AQ+ (77+, AJ+, KQs contre un voleur) gagne souvent les blinds et la relance sans voir le flop.', source: 'pnMiddle' },
+    ],
+  },
+  {
+    group: 'Fold equity et cotes',
+    items: [
+      { title: 'Bluff pur', body: 'Un bluff rapporte si l’adversaire se couche plus souvent que mise ÷ (pot + mise) : 33 % pour une demi-mise du pot, 43 % pour trois quarts, 50 % pour le pot.', source: 'solvedHand' },
+      { title: 'Semi-bluff', body: 'EV = couchers × pot + payés × (équité × pot final − mise). Avec un tirage, tu gagnes quand ils se couchent ET quand tu touches : une mise de trois quarts du pot qui demandait 43 % de couchers n’en demande plus que 20 % avec 20 % d’équité.', source: 'vipFoldEquity' },
+      { title: 'Combien se couchent ?', body: 'Face à une mise, on défend environ pot ÷ (pot + mise) de sa range (MDF) : ≈ 67 % contre une demi-mise du pot, ≈ 50 % contre le pot. Les joueurs prudents se couchent plus, les « payeurs » moins, et presque personne ne se couche après avoir lui-même misé fort. Les Stats estiment ces couchers pour chaque mise.', source: 'mdf' },
+      { title: 'Plusieurs adversaires', body: 'La fold equity se multiplie : si chacun se couche 50 % du temps, tous les deux ne se couchent que 25 % du temps, tous les trois 12,5 %. Bluffe rarement à plusieurs.', source: 'vipFoldEquity' },
+      { title: 'Cotes implicites', body: 'Payer sans la cote se justifie si tu gagnes ensuite au moins mise ÷ chance de toucher − (pot + mise) quand ton tirage rentre. Il faut des tapis profonds et un tirage discret ; avec des tapis courts (tournoi), elles disparaissent.', source: 'solvedHand' },
+      { title: 'Petites paires et brelan', body: 'Une paire touche un brelan 1 fois sur 8,5 au flop. Pour suivre une relance dans ce but, il faut au moins 15 à 20 fois la mise dans le tapis effectif : oui à 100 BB contre 3 BB, non à 25 BB.', source: 'setMining' },
+      { title: 'Tapis effectif et SPR', body: 'Le rapport tapis ÷ pot au flop (SPR) dit à quel point tu es engagé : vers 4, une top paire peut mettre tout son tapis ; vers 15 ou plus, contrôle la taille du pot.', source: 'solvedHand' },
+    ],
+  },
+  {
+    group: 'Cash game ou tournoi',
+    items: [
+      { title: 'Cash game : chaque jeton vaut pareil', body: 'Tu peux toujours te recaver : on cherche la décision la plus rentable en jetons (EV), et on joue les gros pots avec les grosses mains. Les tapis sont profonds (100 BB) : les cotes implicites comptent.', source: 'takeDown' },
+      { title: 'Tournoi : survivre a de la valeur', body: 'Chaque jeton gagné vaut un peu moins que le précédent et sauter est définitif (ICM). Ramasser le pot tout de suite vaut plus qu’en cash : les grosses mises qui font coucher et la fold equity gagnent en valeur, payer des tapis en perd.', source: 'takeDown' },
     ],
   },
   {

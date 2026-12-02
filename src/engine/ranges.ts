@@ -1,7 +1,7 @@
 import { type Card, createRng, fullDeck, RANKS, rankValue, suitOf } from './cards';
 import { bestScore, evaluateBest, HandCategory } from './evaluator';
 import type { HandState } from './holdem';
-import { callPrice, callShoveRange, effectiveBB, pushRange, stageOf, type StageInfo } from './tourney';
+import { callPrice, callShoveRange, deadMoneyBB, effectiveBB, pushRange, stageOf, type StageInfo } from './tourney';
 import { eqVsTops } from './preflopTable';
 import { stageTip } from './tips';
 import { RAISE_RANKING as HAND_RANKING } from './handRanking';
@@ -161,7 +161,7 @@ export function estimateRanges(hand: HandState, heroId: string): OpponentRange[]
         if ((a.type === 'raise' || a.type === 'bet') && pushFold && shoveBB > 0 && shoveBB <= 25) {
           // tapis court : range de « tapis ou se coucher », bien plus large qu'une relance profonde
           const pos = positionOf(hand, i);
-          top = raisesBefore === 0 ? pushRange(pos, shoveBB, headsUp) : raisesBefore === 1 ? Math.min(0.35, 0.14 * Math.pow(20 / shoveBB, 0.6)) : 0.06;
+          top = raisesBefore === 0 ? pushRange(pos, shoveBB, headsUp, deadMoneyBB(hand)) : raisesBefore === 1 ? Math.min(0.35, 0.14 * Math.pow(20 / shoveBB, 0.6)) : 0.06;
           why = raisesBefore === 0 ? `tapis à ${Math.round(shoveBB)} BB (${POSITION_FR[pos]})` : `relance à tapis à ${Math.round(shoveBB)} BB`;
         } else if (a.type === 'raise' || a.type === 'bet') {
           if (raisesBefore === 0) {
@@ -180,7 +180,7 @@ export function estimateRanges(hand: HandState, heroId: string): OpponentRange[]
         } else if (a.type === 'call') {
           const facing = hand.log.filter((x) => x.street === 'preflop' && (x.type === 'raise' || x.type === 'bet')).slice(0, raisesBefore).pop();
           if (pushFold && raisesBefore >= 1 && facing?.allIn && facing.amount / hand.config.bigBlind <= 25) {
-            top = Math.min(top, callShoveRange(top === 1 ? 0.3 : top, facing.amount / hand.config.bigBlind));
+            top = Math.min(top, callShoveRange(top === 1 ? 0.3 : top, facing.amount / hand.config.bigBlind, deadMoneyBB(hand)));
             why = 'a payé un tapis';
           } else if (raisesBefore === 0) {
             top = Math.min(top, omaha ? 0.6 : 0.45);
@@ -422,7 +422,7 @@ export function preflopChart(hand: HandState, heroIndex: number): RangeChart | n
 
   if (raises.length === 0) {
     if (pos === 'BB') {
-      const iso = shortStack ? Math.min(0.5, pushRange('BB', ctx.effBB, headsUp) * 0.5) : 0.2;
+      const iso = shortStack ? Math.min(0.5, pushRange('BB', ctx.effBB, headsUp, deadMoneyBB(hand)) * 0.5) : 0.2;
       return {
         title: shortStack ? `Grosse blind, ${effFr(ctx)} : tapis sur les limps ?` : 'Tu es en grosse blind, personne n’a relancé',
         detail: withTip(shortStack ? `Pousse à tapis le top ${Math.round(iso * 100)} %, sinon parole gratuite.${effNote(ctx)}` : `Relance les meilleures mains (top ${Math.round(iso * 100)} %), sinon parole gratuite.`, ctx),
@@ -434,7 +434,7 @@ export function preflopChart(hand: HandState, heroIndex: number): RangeChart | n
       };
     }
     if (shortStack) {
-      const push = Math.min(1, pushRange(pos, ctx.effBB, headsUp) * ctx.tighten * (limps > 0 ? 0.7 : 1));
+      const push = Math.min(1, pushRange(pos, ctx.effBB, headsUp, deadMoneyBB(hand)) * ctx.tighten * (limps > 0 ? 0.7 : 1));
       return {
         title: `Tapis ou se coucher · ${effFr(ctx)} · ${posFr}`,
         detail: withTip(`Avec ${effFr(ctx)}, une relance normale t’engage déjà : pousse à tapis le top ${Math.round(push * 100)} %, couche le reste.${effNote(ctx)}`, ctx),
@@ -519,12 +519,20 @@ export function preflopChart(hand: HandState, heroIndex: number): RangeChart | n
     // à la bulle, on suit moins : on 3-bet ou on se couche
     const call = Math.min(0.5, r * (heroIndex === hand.bbIndex ? 1 : 0.6)) * (1 - 0.35 * (ctx.info?.pressure ?? 0));
     const bluffMax = r * 1.3;
+    // petites paires : on paie pour toucher un brelan (1 fois sur 8,5) seulement si les tapis
+    // permettent de gagner gros ensuite : règle des 15 à 20 fois la mise à payer
+    const setMine = nl && ctx.effBB * hand.config.bigBlind >= 15 * toCall;
+    const smallPair = (n: string) => n.length === 2 && rankValue(`${n[0]}s` as Card) <= 7;
     return {
       title: `${raiser.name} a relancé (${POSITION_FR[positionOf(hand, raiserIdx)]}) : faut-il 3-bet ?`,
-      detail: withTip(`On lui prête le top ${Math.round(r * 100)} %. 3-bet valeur avec le top ${Math.round(value * 100)} %, quelques bluffs avec des mains assorties jouables, suivre le reste du top ${Math.round(call * 100)} %.`, ctx),
+      detail: withTip(
+        `On lui prête le top ${Math.round(r * 100)} %. 3-bet valeur avec le top ${Math.round(value * 100)} %, quelques bluffs avec des mains assorties jouables, suivre le reste du top ${Math.round(call * 100)} %.${nl ? (setMine ? ' Petites paires : suivre pour toucher un brelan, les tapis sont assez profonds (15 fois la mise).' : ' Petites paires : les tapis sont trop courts pour suivre dans l’espoir d’un brelan (il faut 15 fois la mise derrière).') : ''}`,
+        ctx,
+      ),
       advise: (n) => {
         const t = topPercent(n);
         if (t <= value) return 'raise';
+        if (nl && smallPair(n)) return setMine ? 'call' : 'fold';
         if (t <= call) return 'call';
         if (t <= bluffMax && isBluffCandidate(n)) return 'bluff';
         return 'fold';
