@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, startHand, type SeatInput } from './holdem';
-import { callPrice, icmValues, pushRange, stageOf } from './tourney';
+import { callPrice, icmValues, pushRange, stackInfo, stageOf, stageTag } from './tourney';
 import { handClass } from './ranges';
 import { eqVsRandom, eqVsTop } from './preflopTable';
 import { flopOdds } from './flopOdds';
@@ -33,6 +33,28 @@ describe('ICM et stade du tournoi', () => {
     const price = callPrice(h, h.toAct!, shover);
     expect(price.chip).toBeLessThan(0.5);
     expect(price.icm).toBeGreaterThan(price.chip + 0.08);
+  });
+
+  it('distingue le vrai tapis (et le rang) du tapis effectif', () => {
+    const seats: SeatInput[] = [
+      { id: 'h', name: 'Toi', stack: 4964 },
+      { id: 'a', name: 'A', stack: 1431 },
+      { id: 'b', name: 'B', stack: 780 },
+      { id: 'c', name: 'C', stack: 575 },
+      { id: 'd', name: 'D', stack: 1250 },
+      { id: 'x', name: 'X', stack: 0 },
+    ];
+    const h = startHand(seats, { structure: 'NL', smallBlind: 75, bigBlind: 150, buttonIndex: 0, seed: 5, tourney: { payouts: [0.5, 0.3, 0.2] } });
+    const s = stackInfo(h, 0);
+    expect(Math.round(s.bb)).toBe(33);
+    expect(s.rank).toBe(1);
+    expect(s.alive).toBe(5);
+    expect(Math.round(s.effBB)).toBe(10);
+    expect(s.coversAll).toBe(true);
+    expect(stageTag(stageOf(h)!, h, 0)).toContain('tapis 33 BB (1er sur 5) · effectif 10 BB');
+    const small = stackInfo(h, 3);
+    expect(small.rank).toBe(5);
+    expect(small.coversAll).toBe(false);
   });
 
   it('ranges de tapis plus larges quand le tapis est court et en fin de parole', () => {

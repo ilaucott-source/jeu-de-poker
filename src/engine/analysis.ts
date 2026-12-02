@@ -2,7 +2,7 @@ import type { Card } from './cards';
 import { applyAction, legalActions, potTotal, startHand, type HandConfig, type HandState, type PlayerAction, type SeatInput, type Street } from './holdem';
 import { startingHandName } from './odds';
 import { ADVICE_FR, estimateRanges, positionOf, POSITION_FR, preflopChart, type Advice } from './ranges';
-import { callPrice, effectiveBB, stageOf } from './tourney';
+import { callPrice, stageOf, stageTag } from './tourney';
 import { omahaLabel, omahaTop } from './omaha';
 import { omahaPreflopChart } from './omahaAdvice';
 import { equityFor, madeHandFr, outsFor, variantOf } from './variant';
@@ -25,7 +25,7 @@ export interface HandScript {
 }
 
 /** À augmenter quand l'analyse change : les anciennes mains sont réanalysées à l'ouverture. */
-export const ANALYSIS_VERSION = 2;
+export const ANALYSIS_VERSION = 3;
 
 export type Grade = 'good' | 'ok' | 'mistake';
 
@@ -137,7 +137,7 @@ export function analyzeHand(script: HandScript, heroId: string, iterations = 500
       const adv: Advice = noRaise && (adv0 === 'raise' || adv0 === 'bluff') ? (adv0 === 'raise' ? 'call' : 'fold') : adv0;
       const pos = POSITION_FR[positionOf(st, st.toAct)];
       const info = stageOf(st);
-      const stage = info ? `${info.label} · ${Math.round(effectiveBB(st, st.toAct))} BB` : undefined;
+      const stage = info ? stageTag(info, st, st.toAct) : undefined;
       const good = adv === kind || (adv === 'bluff' && (kind === 'raise' || kind === 'fold')) || (adv === 'call' && kind === 'check') || (adv === 'fold' && kind === 'check');
       if (good) {
         out.push({ street: 'preflop', played, grade: 'good', title: `${name} en ${pos} : ${ADVICE_FR[adv].toLowerCase()}, bien joué.`, detail: chart.title, stage });
@@ -215,7 +215,7 @@ export function analyzeHand(script: HandScript, heroId: string, iterations = 500
     const info = stageOf(st);
     for (let i = before; i < out.length; i++) {
       out[i].at = k;
-      if (info && !out[i].stage && st.toAct !== null) out[i].stage = `${info.label} · ${Math.round(effectiveBB(st, st.toAct))} BB`;
+      if (info && !out[i].stage && st.toAct !== null) out[i].stage = stageTag(info, st, st.toAct);
     }
   });
   for (const d of out) d.title = d.title.charAt(0).toUpperCase() + d.title.slice(1);

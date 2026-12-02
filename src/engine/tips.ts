@@ -73,6 +73,7 @@ export const TIPS: { group: string; items: Tip[] }[] = [
     group: 'Tapis et zones (M de Harrington)',
     items: [
       { title: 'Compter en grosses blinds', body: 'Ton tapis en BB (ou M = tapis ÷ blinds et antes) décide de ton jeu. Zone verte (M ≥ 20) : tout est possible. Jaune (10-20) : moins de petites paires et connecteurs. Orange (6-10) : relance en premier ou couche-toi. Rouge (< 6) : tapis ou se coucher.', source: 'harrington' },
+      { title: 'Tapis effectif', body: 'C’est le plus petit des deux tapis entre toi et le plus gros adversaire encore dans le coup : le maximum que tu peux gagner ou perdre sur la main. Avec 33 BB face à des adversaires qui en ont au plus 10, tu joues comme à 10 BB (tapis ou se coucher), mais sans risquer ta place.', source: 'harrington' },
       { title: 'Tapis ou se coucher', body: 'À 10 BB en tête-à-tête, la petite blind pousse ≈ 57 % des mains et la grosse blind paie ≈ 38 %. À 5 BB : ≈ 74 % et 69 %. Plus tu parles tôt à une grande table, plus c’est serré.', source: 'nash' },
       { title: 'Relancer à tapis sur une ouverture', body: 'Entre 15 et 20 BB, pousser sur une relance d’ouverture avec 99+ et AQ+ (77+, AJ+, KQs contre un voleur) gagne souvent les blinds et la relance sans voir le flop.', source: 'pnMiddle' },
     ],

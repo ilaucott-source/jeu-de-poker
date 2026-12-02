@@ -16,7 +16,7 @@ import {
   preflopChart,
   topPercent,
 } from '../engine/ranges';
-import { callPrice, effectiveBB, stageOf } from '../engine/tourney';
+import { callPrice, rankFr, stackInfo, stageOf } from '../engine/tourney';
 import { stageTip } from '../engine/tips';
 import { CardView } from './CardView';
 import { useEquity } from './useEquity';
@@ -74,7 +74,7 @@ function HoldemOddsPanel({ hand, heroId, raiseTo, onClose }: Props) {
   const fair = ranges.length ? 1 / (ranges.length + 1) : 0;
   const heroAdvice = chart && name ? chart.advise(name) : oChart ? oChart.adviseTop(handTop) : null;
   const stage = useMemo(() => stageOf(hand), [hand]);
-  const effBB = effectiveBB(hand, heroIndex);
+  const me = stackInfo(hand, heroIndex);
   const lastBet = [...hand.log].reverse().find((a) => a.street === hand.street && (a.type === 'bet' || a.type === 'raise'));
   const price = myTurn && toCall > 0 && lastBet && stage && stage.pressure > 0 && toCall >= hero.stack * 0.4 ? callPrice(hand, heroIndex, hand.players.findIndex((p) => p.id === lastBet.playerId)) : null;
   const needAll = price ? Math.max(need, price.icm) : need;
@@ -108,9 +108,22 @@ function HoldemOddsPanel({ hand, heroId, raiseTo, onClose }: Props) {
                 {stage.label} · {stage.alive} joueurs, {stage.paid > 1 ? `${stage.paid} payés` : 'le gagnant prend tout'}
               </h4>
               <p className="small">
-                Ton tapis effectif : <b>{Math.round(effBB)} BB</b> · moyenne {Math.round(stage.avgBB)} BB
-                {stage.pressure > 0 && <> · pression ICM {stage.pressure >= 1 ? 'maximale' : stage.pressure >= 0.5 ? 'forte' : 'présente'}</>}
+                Ton tapis : <b>{Math.round(me.bb)} BB</b> · {me.rank === 1 ? 'chip leader' : rankFr(me)} · moyenne {Math.round(stage.avgBB)} BB
               </p>
+              {me.coversAll && (
+                <p className="small">
+                  Tapis effectif : <b>{Math.round(me.effBB)} BB</b> <span className="muted">(tapis du plus gros adversaire encore dans le coup)</span>
+                  <span className="muted stage-tip"> : c’est le maximum que tu peux gagner ou perdre sur cette main.</span>
+                </p>
+              )}
+              {stage.pressure > 0 && (
+                <p className="small">
+                  Pression ICM {stage.pressure >= 1 ? 'maximale' : stage.pressure >= 0.5 ? 'forte' : 'présente'}
+                  <span className="muted stage-tip">
+                    {me.rank === 1 ? ' · tu couvres tout le monde : c’est toi qui la mets, attaque les tapis moyens' : me.rank === me.alive ? ' · plus petit tapis : pousse dès que ta main le permet' : ' · tapis moyen : évite de payer les tapis des plus gros'}
+                  </span>
+                </p>
+              )}
               <p className="muted small stage-tip">{stageTip(stage)}</p>
             </section>
           )}

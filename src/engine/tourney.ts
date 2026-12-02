@@ -93,13 +93,52 @@ export function stageOf(h: HandState): StageInfo | null {
   return { stage, label: STAGE_FR[stage], alive: n, paid, avgBB, pressure, payouts: pay.slice(0, paid) };
 }
 
-/** Tapis effectif (en BB) d'un joueur face aux adversaires encore dans le coup. */
+/**
+ * Tapis effectif (en BB) d'un joueur face aux adversaires encore dans le coup :
+ * le plus petit entre son tapis et celui du plus gros adversaire. C'est le maximum
+ * qu'il peut gagner ou perdre sur la main, et c'est lui qui décide de la stratégie.
+ */
 export function effectiveBB(h: HandState, idx: number): number {
   const me = h.players[idx];
   const mine = me.stack + me.bet;
   const others = h.players.filter((p, i) => i !== idx && !p.out && !p.folded).map((p) => p.stack + p.bet);
   const biggest = others.length ? Math.max(...others) : mine;
   return Math.min(mine, biggest) / h.config.bigBlind;
+}
+
+const ordFr = (n: number) => (n === 1 ? '1er' : `${n}e`);
+
+export interface StackInfo {
+  /** ton vrai tapis, en BB */
+  bb: number;
+  /** tapis effectif, en BB : le maximum que tu peux gagner ou perdre sur cette main */
+  effBB: number;
+  /** rang parmi les joueurs encore en lice (1 = plus gros tapis) */
+  rank: number;
+  alive: number;
+  /** tu as plus de jetons que tous les adversaires encore dans le coup */
+  coversAll: boolean;
+}
+
+/** Tapis réel, rang et tapis effectif d'un joueur (pour les libellés). */
+export function stackInfo(h: HandState, idx: number): StackInfo {
+  const total = (i: number) => h.players[i].stack + h.players[i].committed;
+  const alive = h.players.map((_, i) => i).filter((i) => !h.players[i].out && total(i) > 0);
+  const mine = total(idx);
+  const rank = 1 + alive.filter((i) => i !== idx && total(i) > mine).length;
+  const effBB = effectiveBB(h, idx);
+  const bb = mine / h.config.bigBlind;
+  return { bb, effBB, rank, alive: Math.max(alive.length, 1), coversAll: effBB < bb - 0.5 };
+}
+
+/** « 1er sur 5 », « 3e sur 5 ». */
+export const rankFr = (s: StackInfo) => `${ordFr(s.rank)} sur ${s.alive}`;
+
+/** Étiquette courte pour l'analyse : « Bulle · tapis 33 BB (1er sur 5) · effectif 10 BB ». */
+export function stageTag(info: StageInfo, h: HandState, idx: number): string {
+  const s = stackInfo(h, idx);
+  const eff = Math.round(s.effBB) !== Math.round(s.bb) ? ` · effectif ${Math.round(s.effBB)} BB` : '';
+  return `${info.label} · tapis ${Math.round(s.bb)} BB (${rankFr(s)})${eff}`;
 }
 
 export interface CallPrice {
