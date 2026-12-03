@@ -30,8 +30,10 @@
    Sur iPad/iPhone (appli installée), un défilement du document ou un décalage de la « fenêtre visible »
    (clavier, retour d'arrière-plan, rotation) cachait le haut de l'écran et ses boutons.
    #root suit la zone réellement visible (--app-h / --app-top, réglés dans main.tsx). */
-html, body { height: 100%; overflow: hidden; }
-body { margin: 0; background: var(--bg); overscroll-behavior: none; position: fixed; inset: 0; }
+html { height: 100%; overflow: hidden; background: var(--bg); }
+/* body fixé ne crée aucun défilement ; il ne rogne pas non plus #root, qui peut être plus haut que la zone
+   annoncée par iOS (il prend alors la hauteur réelle de l'écran) */
+body { margin: 0; background: var(--bg); overscroll-behavior: none; position: fixed; inset: 0; overflow: visible; }
 #root { position: absolute; left: 0; right: 0; top: 0; height: 100%; height: var(--app-h, 100dvh); transform: translateY(var(--app-top, 0px)); overflow: hidden; }
 button, select { touch-action: manipulation; }
 button {
