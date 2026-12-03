@@ -26,8 +26,13 @@
   -webkit-tap-highlight-color: transparent;
 }
 * { box-sizing: border-box; }
-html, body, #root { height: 100%; }
-body { margin: 0; background: var(--bg); overscroll-behavior: none; }
+/* Le document ne défile JAMAIS : chaque écran défile à l'intérieur de lui-même.
+   Sur iPad/iPhone (appli installée), un défilement du document ou un décalage de la « fenêtre visible »
+   (clavier, retour d'arrière-plan, rotation) cachait le haut de l'écran et ses boutons.
+   #root suit la zone réellement visible (--app-h / --app-top, réglés dans main.tsx). */
+html, body { height: 100%; overflow: hidden; }
+body { margin: 0; background: var(--bg); overscroll-behavior: none; position: fixed; inset: 0; }
+#root { position: absolute; left: 0; right: 0; top: 0; height: 100%; height: var(--app-h, 100dvh); transform: translateY(var(--app-top, 0px)); overflow: hidden; }
 button, select { touch-action: manipulation; }
 button {
   font: inherit; color: var(--ink); cursor: pointer; border-radius: 12px; padding: 12px 18px;
@@ -48,7 +53,8 @@ select {
 
 /* ================= Menu ================= */
 .menu-screen {
-  min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 24px 16px;
+  height: 100%; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  display: flex; align-items: flex-start; justify-content: center; padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
   background: radial-gradient(ellipse at 50% 40%, #0000 0%, #04080799 75%), linear-gradient(180deg, #04080744, #040807bb), url('/img/lobby-wide.webp') center / cover no-repeat;
 }
 @media (orientation: portrait) { .menu-screen { background-image: radial-gradient(ellipse at 50% 30%, #0000 0%, #040807cc 70%), linear-gradient(180deg, #04080766, #040807ee), url('/img/lobby-tall.webp'); } }
@@ -58,6 +64,7 @@ select {
   border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 30px 80px #000c, inset 0 1px 0 #ffffff12;
   position: relative;
 }
+.menu-screen > * { margin-block: auto; flex: none; } /* centré quand ça tient, haut atteignable sinon */
 .menu::before { content: ''; position: absolute; inset: 6px; border: 1px solid #d8b46a1f; border-radius: 17px; pointer-events: none; }
 .brand { text-align: center; }
 .brand .emblem {
@@ -87,7 +94,7 @@ select {
     linear-gradient(#04080766, #04080733 40%, #04080788),
     url('/img/lobby-wide.webp') center / cover no-repeat;
 }
-.topbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 20px 4px; color: var(--muted); font-size: .85rem; }
+.topbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: max(10px, env(safe-area-inset-top)) 20px 4px; color: var(--muted); font-size: .85rem; }
 .topbar .title { text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: .02em; }
 .topbar .title b { font-family: var(--display); font-weight: 400; color: var(--gold); letter-spacing: .1em; text-transform: uppercase; }
 .top-right { display: flex; align-items: center; gap: 8px; }
@@ -351,7 +358,7 @@ button.act.primary { color: #1b1408; }
   :root { --card-lg: 50px; --card-md: 46px; --card-sm: 28px; }
   .table-screen { grid-template-columns: minmax(0, 1fr) 220px; grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "top top" "stage actions"; }
   .with-stats.table-screen { grid-template-columns: minmax(0, 1fr) 188px; }
-  .topbar { grid-area: top; padding: 4px 12px 0; font-size: .68rem; }
+  .topbar { grid-area: top; padding: max(4px, env(safe-area-inset-top)) 12px 0; font-size: .68rem; }
   .topbar .title .bank { display: none; }
   button.pill { min-height: 30px; padding: 3px 11px; font-size: .74rem; }
   .stage { grid-area: stage; padding: 4px 4px 8px 10px; gap: 6px; }
@@ -421,7 +428,7 @@ button.act.primary { color: #1b1408; }
   .mini-cards { --card-sm: 17px; }
 
   /* menu compact */
-  .menu-screen { padding: 8px 16px; align-items: center; overflow-y: auto; }
+  .menu-screen { padding: 8px max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left)); }
   .menu { max-width: 640px; padding: 12px 20px; gap: 8px 14px; display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
   .field .note, .menu > .note { display: none; }
   .field { gap: 4px; }
