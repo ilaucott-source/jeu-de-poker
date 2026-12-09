@@ -1,6 +1,6 @@
 import { type Card, createRng, fullDeck, RANKS, rankValue, suitOf } from './cards';
 import { bestScore, evaluateBest, HandCategory } from './evaluator';
-import type { HandState } from './holdem';
+import { legalActions, type HandState } from './holdem';
 import { callPrice, callShoveRange, deadMoneyBB, effectiveBB, pushRange, stageOf, type StageInfo } from './tourney';
 import { eqVsTops } from './preflopTable';
 import { stageTip } from './tips';
@@ -376,6 +376,8 @@ export interface RangeChart {
   actionFr?: Partial<Record<Advice, string>>;
   /** seuil de la range principale (top x) : les mains tout près sont des décisions limites */
   edge?: number;
+  /** face à un tapis ou une relance qui engage : relancer (à tapis) une main qu'on paierait est aussi bon que payer */
+  raiseOk?: boolean;
 }
 
 /** Libellé d'une action dans le contexte du tableau. */
@@ -497,19 +499,22 @@ export function preflopChart(hand: HandState, heroIndex: number): RangeChart | n
     const ws = opp.map((r) => r.top);
     const price = callPrice(hand, heroIndex, raiserIdx);
     const need = price.icm;
+    // relancer reste possible si un autre joueur peut encore payer (sinon : payer ou se coucher)
+    const canRaise = hand.toAct === heroIndex && !!legalActions(hand)?.canBetOrRaise;
     const icmNote = price.icm > price.chip + 0.015 ? ` ICM (${ctx.info?.label.toLowerCase()}) : il te faut ${Math.round(price.icm * 100)} % au lieu de ${Math.round(price.chip * 100)} % en jetons.` : '';
     const vr = opp.find((r) => r.id === raiser.id);
     return {
-      title: `${raiser.name} ${last.allIn ? 'a fait tapis' : 'a fait une grosse relance'} : payer ou se coucher ?`,
+      title: `${raiser.name} ${last.allIn ? 'a fait tapis' : 'a fait une grosse relance'} : ${canRaise ? 'payer, relancer' : 'payer'} ou se coucher ?`,
       detail: withTip(
         `On lui prête ${(vr?.top ?? 0.1) >= 0.995 ? 'n’importe quelle main' : `le top ${Math.round((vr?.top ?? 0.1) * 100)} %`} (${vr?.why ?? 'relance'}). Il te faut ${Math.round(need * 100)} % de chances de gagner pour payer.${icmNote}`,
         ctx,
       ),
       advise: (n) => (eqVsTops(n, ws) >= need ? 'call' : 'fold'),
       legend: [
-        { a: 'call', label: `Payer · équité ≥ ${Math.round(need * 100)} %` },
+        { a: 'call', label: `${canRaise ? 'Payer ou relancer' : 'Payer'} · équité ≥ ${Math.round(need * 100)} %` },
         { a: 'fold', label: 'Se coucher' },
       ],
+      ...(canRaise ? { actionFr: { call: 'Payer (ou relancer à tapis)' }, raiseOk: true } : {}),
     };
   }
 

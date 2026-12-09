@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createRng } from './cards';
+import { createRng, fullDeck } from './cards';
 import { applyAction, startHand, type HandConfig, type SeatInput } from './holdem';
 import { BOT_STYLES, styledBot } from './bots';
 import { analyzeHand, replay, scriptActions } from './analysis';
@@ -26,4 +26,30 @@ describe('historique et analyse', () => {
     }
     expect(analysed).toBeGreaterThan(10);
   }, 60000);
+});
+
+describe('analyse face à un tapis', () => {
+  it('relancer AA face à un tapis (joueur encore derrière) est jugé bon, pas « ambitieux »', () => {
+    const seats: SeatInput[] = [
+      { id: 'btn', name: 'Le Mystère', stack: 1000 },
+      { id: 'sb', name: 'La Calculatrice', stack: 2000 },
+      { id: 'hero', name: 'Toi', stack: 2000 },
+      { id: 'utg', name: 'La Pro', stack: 2000 },
+    ];
+    const deck = fullDeck().filter((c) => c !== 'As' && c !== 'Ah');
+    deck.splice(1, 0, 'As');
+    deck.splice(5, 0, 'Ah');
+    const config: HandConfig = { structure: 'NL', smallBlind: 10, bigBlind: 20, buttonIndex: 0, seed: 7, deck };
+    let st = startHand(seats, config);
+    expect(st.players[2].holeCards).toEqual(['As', 'Ah']);
+    st = applyAction(st, { type: 'raise', to: 60 }); // La Pro
+    st = applyAction(st, { type: 'raise', to: 1000 }); // Le Mystère à tapis
+    st = applyAction(st, { type: 'fold' }); // petite blind
+    st = applyAction(st, { type: 'raise', to: 2000 }); // Toi : relance à tapis
+    while (st.toAct !== null) st = applyAction(st, { type: 'fold' });
+    const d = analyzeHand({ seats, config, actions: scriptActions(st) }, 'hero', 100);
+    expect(d[0].grade).toBe('good');
+    expect(d[0].tag).toBeUndefined();
+    expect(d[0].title).toContain('AA');
+  });
 });

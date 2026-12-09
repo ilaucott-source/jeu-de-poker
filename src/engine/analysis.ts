@@ -26,7 +26,7 @@ export interface HandScript {
 }
 
 /** À augmenter quand l'analyse change : les anciennes mains sont réanalysées à l'ouverture. */
-export const ANALYSIS_VERSION = 5;
+export const ANALYSIS_VERSION = 6;
 
 export type Grade = 'good' | 'ok' | 'mistake';
 
@@ -147,7 +147,18 @@ export function analyzeHand(script: HandScript, heroId: string, iterations = 500
       const edge = 'edge' in chart && typeof chart.edge === 'number' && !omaha && !draw27 ? chart.edge : null;
       const borderline = edge !== null && Math.abs(topPercent(name) - edge) <= 0.05;
       const good = adv === kind || (adv === 'bluff' && (kind === 'raise' || kind === 'fold')) || (adv === 'call' && kind === 'check') || (adv === 'fold' && kind === 'check');
-      if (good) {
+      // face à un tapis : une main assez forte pour payer l'est aussi pour relancer (isoler les joueurs restants, ou relance de quelques jetons = un call)
+      const raiseOk = 'raiseOk' in chart && chart.raiseOk && adv === 'call' && kind === 'raise';
+      if (raiseOk) {
+        out.push({
+          street: 'preflop',
+          played,
+          grade: 'good',
+          title: `${name} : relancer plutôt que payer, bien joué.`,
+          detail: `${chart.title} Avec ${name}, tu as largement de quoi payer. Relancer est au moins aussi bon : face à un joueur à tapis, cela ne change rien contre lui, et ceux qui restent doivent payer plus cher ou se coucher, ce qui t'isole avec ta grosse main.`,
+          stage,
+        });
+      } else if (good) {
         out.push({ street: 'preflop', played, grade: 'good', title: `${name} en ${pos} : ${fr(adv)}, bien joué.`, detail: chart.title, stage });
       } else if ((adv === 'raise' && kind === 'call') || (adv === 'call' && kind === 'raise')) {
         out.push({
