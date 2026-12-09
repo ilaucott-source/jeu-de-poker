@@ -1,5 +1,5 @@
 import type { Card } from './cards';
-import type { HandState } from './holdem';
+import { legalActions, type HandState } from './holdem';
 import { omahaFeatures, omahaPreflopEquity, omahaTop } from './omaha';
 import { estimateRanges, openRangeFor, positionOf, POSITION_FR, preflopContext, type Advice, type PreflopContext } from './ranges';
 import { callPrice } from './tourney';
@@ -12,6 +12,9 @@ export interface OmahaChart {
   /** action conseillée pour une main située dans le top `t` (0 à 1) */
   adviseTop: (t: number) => Advice;
   legend: { a: Advice; label: string }[];
+  actionFr?: Partial<Record<Advice, string>>;
+  /** face à un tapis : relancer une main qu'on paierait est aussi bon que payer */
+  raiseOk?: boolean;
 }
 
 const withTip = (detail: string, ctx: PreflopContext) => (ctx.info ? `${detail} ${ctx.info.label} : ${stageTip(ctx.info)}` : detail);
@@ -64,15 +67,18 @@ export function omahaPreflopChart(hand: HandState, heroIndex: number): OmahaChar
     const ws = opp.map((r) => r.top);
     const price = callPrice(hand, heroIndex, raiserIdx);
     const need = price.icm;
+    // relancer reste possible si un autre joueur peut encore payer (sinon : payer ou se coucher)
+    const canRaise = hand.toAct === heroIndex && !!legalActions(hand)?.canBetOrRaise;
     const icmNote = price.icm > price.chip + 0.015 ? ` ICM : il te faut ${p(price.icm)} au lieu de ${p(price.chip)} en jetons.` : '';
     return {
-      title: `${raiser.name} ${last.allIn ? 'est à tapis' : 'a fait une grosse relance'} : payer ou se coucher ?`,
+      title: `${raiser.name} ${last.allIn ? 'est à tapis' : 'a fait une grosse relance'} : ${canRaise ? 'payer, relancer' : 'payer'} ou se coucher ?`,
       detail: withTip(`À l’Omaha, les chances sont serrées avant le flop (rarement plus de 65 % contre une seule main). Il te faut ${p(need)} pour payer.${icmNote}`, ctx),
       adviseTop: (t) => (omahaPreflopEquity(t, ws) >= need ? 'call' : 'fold'),
       legend: [
-        { a: 'call', label: `Payer · équité ≥ ${p(need)}` },
+        { a: 'call', label: `${canRaise ? 'Payer ou relancer' : 'Payer'} · équité ≥ ${p(need)}` },
         { a: 'fold', label: 'Se coucher' },
       ],
+      ...(canRaise ? { actionFr: { call: 'Payer (ou relancer à tapis)' }, raiseOk: true } : {}),
     };
   }
   if (raises.length === 1) {
