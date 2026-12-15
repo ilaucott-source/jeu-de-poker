@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BOT_STYLES, pickBots, styleFor, type BotLevel } from '../engine/bots';
+import { BOT_STYLES, pickBots, profileName, styleFor, type BotLevel } from '../engine/bots';
 import type { TimerPreset } from './timer';
 import { applyAction, startHand, stacksAfter, type BettingStructure, type GameVariant, type HandState, type PlayerAction, type SeatInput } from '../engine/holdem';
 import { styledBot } from '../engine/bots';
@@ -13,7 +13,7 @@ import { BLIND_LEVELS, levelFor, payouts, SPEED, TOURNEY_STACK, type TourneySpee
 export const HERO_ID = 'hero';
 export const BOTS = BOT_STYLES.map((b) => ({ name: b.name, avatar: b.avatar }));
 export const avatarFor = (name: string) => {
-  const b = BOTS.find((x) => x.name === name);
+  const b = BOTS.find((x) => x.name === profileName(name));
   return b ? `./img/avatars/${b.avatar}.webp` : null;
 };
 
@@ -52,7 +52,7 @@ export function useCashGame(opts: CashGameOptions, resume?: SavedGame | null) {
   const [eliminated, setEliminated] = useState<Elimination[]>(resume?.eliminated ?? []);
   const startStack = tourney ? TOURNEY_STACK : opts.buyInBB * opts.bigBlind;
   const botsRef = useRef(
-    resume ? resume.seats.filter((x) => x.id !== HERO_ID).map((x) => styleFor(x.name) ?? BOT_STYLES[0]) : pickBots(opts.level, opts.bots),
+    resume ? resume.seats.filter((x) => x.id !== HERO_ID).map((x) => ({ ...(styleFor(x.name) ?? BOT_STYLES[0]), name: x.name })) : pickBots(opts.level, opts.bots),
   );
   const seatsRef = useRef<SeatInput[]>(
     resume?.seats ?? [

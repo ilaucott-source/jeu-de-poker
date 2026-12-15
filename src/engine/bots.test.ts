@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from './cards';
 import { applyAction, startHand, stacksAfter, type BettingStructure, type SeatInput } from './holdem';
-import { BOT_STYLES, pickBots, styledBot } from './bots';
+import { BOT_STYLES, pickBots, styledBot, styleFor } from './bots';
 
 function run(structure: BettingStructure, hands: number, seed: number) {
   const rng = createRng(seed);
@@ -34,7 +34,24 @@ describe('bots à personnalité', () => {
     expect(v['Le Débutant']).toBeGreaterThan(v['La Prudente'] * 2);
   }, 60000);
   it('choisit les adversaires selon le niveau', () => {
-    expect(pickBots('expert', 2).map((b) => b.name)).toEqual(['Le Mystère', 'Le Vétéran']);
-    expect(new Set(pickBots('mix', 5, 42).map((b) => b.name)).size).toBe(5);
+    // sur beaucoup de tirages : surtout le niveau demandé, des places et des tables qui changent
+    const levels: Record<string, number> = {};
+    const firsts = new Set<string>();
+    let dup = 0;
+    for (let s = 1; s <= 400; s++) {
+      const bots = pickBots('expert', 5, s);
+      expect(bots).toHaveLength(5);
+      expect(new Set(bots.map((b) => b.name)).size).toBe(5); // noms toujours distincts
+      bots.forEach((b) => (levels[b.level] = (levels[b.level] ?? 0) + 1));
+      firsts.add(bots[0].name);
+      if (bots.some((b) => / \d$/.test(b.name))) dup++;
+    }
+    expect(levels.expert).toBeGreaterThan(levels.difficile);
+    expect(levels.difficile).toBeGreaterThan(levels.facile ?? 0);
+    expect(firsts.size).toBeGreaterThan(3);
+    expect(dup).toBeGreaterThan(40);
+    expect(dup).toBeLessThan(360);
+    expect(styleFor('Le Requin 2')?.name).toBe('Le Requin');
+    expect(pickBots('mix', 9, 42)).toHaveLength(9);
   });
 });

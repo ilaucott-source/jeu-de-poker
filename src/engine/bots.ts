@@ -45,28 +45,44 @@ export const BOT_STYLES: BotStyle[] = [
 
 export const LEVEL_FR: Record<BotLevel | 'mix', string> = { facile: 'Facile', moyen: 'Moyen', difficile: 'Difficile', expert: 'Expert', mix: 'Mélangé' };
 
-const POOLS: Record<BotLevel, string[]> = {
-  facile: ['Le Débutant', 'La Prudente', 'Le Fêtard', 'Le Cow-boy', 'La Calculatrice', 'Le Requin', 'La Pro', 'Le Mystère', 'Le Vétéran'],
-  moyen: ['Le Fêtard', 'La Calculatrice', 'Le Cow-boy', 'La Prudente', 'Le Requin', 'Le Débutant', 'La Pro', 'Le Mystère', 'Le Vétéran'],
-  difficile: ['Le Requin', 'La Pro', 'La Calculatrice', 'Le Mystère', 'Le Cow-boy', 'Le Vétéran', 'Le Fêtard', 'La Prudente', 'Le Débutant'],
-  expert: ['Le Mystère', 'Le Vétéran', 'Le Requin', 'La Pro', 'La Calculatrice', 'Le Cow-boy', 'Le Fêtard', 'La Prudente', 'Le Débutant'],
-};
+const LEVEL_RANK: Record<BotLevel, number> = { facile: 0, moyen: 1, difficile: 2, expert: 3 };
+/** Poids d'un profil selon l'écart entre son niveau et celui demandé. */
+const LEVEL_WEIGHT = [6, 2.2, 0.6, 0.2];
 
-/** Choisit les adversaires selon le niveau demandé. */
+/**
+ * Choisit les adversaires selon le niveau demandé, au hasard à chaque partie :
+ * surtout des profils du niveau choisi, un peu des niveaux voisins, et parfois
+ * deux (rarement trois) joueurs du même profil. L'ordre rendu est aussi aléatoire,
+ * il fixe les places autour de la table. Un profil en double porte un numéro
+ * (« Le Requin 2 ») pour qu'on puisse les distinguer.
+ */
 export function pickBots(level: BotLevel | 'mix', count: number, seed = Date.now()): BotStyle[] {
   const rng = createRng(seed >>> 0);
-  if (level === 'mix') {
-    const all = [...BOT_STYLES];
-    for (let i = all.length - 1; i > 0; i--) {
-      const j = Math.floor(rng() * (i + 1));
-      [all[i], all[j]] = [all[j], all[i]];
-    }
-    return all.slice(0, count);
+  const base = BOT_STYLES.map((b) => (level === 'mix' ? 1 : LEVEL_WEIGHT[Math.abs(LEVEL_RANK[b.level] - LEVEL_RANK[level])]));
+  const copies = BOT_STYLES.map(() => 0);
+  const out: BotStyle[] = [];
+  for (let k = 0; k < count; k++) {
+    // un profil déjà assis reste possible, mais beaucoup moins probable ; jamais plus de 3 fois
+    const w = base.map((x, i) => (copies[i] >= 3 ? 0 : x * (copies[i] === 0 ? 1 : copies[i] === 1 ? 0.22 : 0.06)));
+    const sum = w.reduce((a, b) => a + b, 0);
+    let r = rng() * sum;
+    let i = 0;
+    while (i < w.length - 1 && r >= w[i]) r -= w[i++];
+    copies[i]++;
+    const b = BOT_STYLES[i];
+    out.push(copies[i] === 1 ? b : { ...b, name: `${b.name} ${copies[i]}` });
   }
-  return POOLS[level].slice(0, count).map((n) => BOT_STYLES.find((b) => b.name === n)!);
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
 }
 
-export const styleFor = (name: string) => BOT_STYLES.find((b) => b.name === name);
+/** Nom du profil, sans le numéro d'un profil en double (« Le Requin 2 » → « Le Requin »). */
+export const profileName = (name: string) => name.replace(/ \d+$/, '');
+
+export const styleFor = (name: string) => BOT_STYLES.find((b) => b.name === profileName(name));
 
 /* ------------------------------------------------------------------ */
 

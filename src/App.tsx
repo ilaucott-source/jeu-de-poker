@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { BettingStructure, GameVariant } from './engine/holdem';
 import { VARIANT_FR } from './engine/variant';
 import type { CashGameOptions, GameMode } from './game/useCashGame';
-import { LEVEL_FR, pickBots, type BotLevel } from './engine/bots';
+import { BOT_STYLES, LEVEL_FR, type BotLevel } from './engine/bots';
 import { SPEED, type TourneySpeed } from './game/tournament';
 import { Table } from './ui/Table';
 import { Progress } from './ui/Progress';
@@ -94,7 +94,6 @@ export default function App() {
   if (progress) return <Progress onClose={() => setProgress(false)} />;
   if (calc) return <Calculator onClose={() => setCalc(false)} />;
   const tourney = opts.mode === 'tournament';
-  const preview = opts.level === 'mix' ? null : pickBots(opts.level, opts.bots);
 
   return (
     <div className={`menu-screen ${tourney ? 'tourney' : ''}`}>
@@ -167,7 +166,12 @@ export default function App() {
             onChange={(v) => setOpts({ ...opts, level: v })}
             options={(['facile', 'moyen', 'difficile', 'expert', 'mix'] as const).map((v) => ({ v, label: LEVEL_FR[v] }))}
           />
-          <p className="note">{preview ? preview.map((b) => `${b.name} (${b.blurb})`).join(' · ') : 'Adversaires tirés au hasard parmi les neuf personnages.'}</p>
+          <p className="note">
+            {opts.level === 'mix'
+              ? 'Adversaires tirés au hasard parmi les neuf personnages, tous niveaux confondus.'
+              : `Surtout ${BOT_STYLES.filter((b) => b.level === opts.level).map((b) => `${b.name} (${b.blurb})`).join(', ')}, avec parfois un profil d'un niveau voisin.`}{' '}
+            Adversaires et places tirés au hasard à chaque partie ; un même profil peut revenir deux fois.
+          </p>
         </div>
         {tourney && (
           <div className="field">
